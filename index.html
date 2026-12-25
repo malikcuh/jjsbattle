@@ -8,12 +8,11 @@
 <title>JJS Turn-Based 3D Arena</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b0d14; color: #fff; }
-  #canvas-container { position: fixed; inset: 0; z-index: 1; }
-  
-  /* Setup Screen */
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #090b12; color: #fff; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
+
   #setup-screen {
-    position: fixed; inset: 0; z-index: 20; background: rgba(11, 13, 20, 0.95);
+    position: fixed; inset: 0; z-index: 20; background: rgba(9, 11, 18, 0.96);
     display: flex; flex-direction: column; padding: 14px; overflow-y: auto;
   }
   .title { font-size: 1.3rem; font-weight: 900; text-align: center; color: #a855f7; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
@@ -24,14 +23,14 @@
   }
   button.pill.active { background: #7c3aed; border-color: #c084fc; color: #fff; }
   .slots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .slot-card { background: #161926; border: 1px solid #2d334d; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .slot-card { background: #161926; border: 1px solid #2d334d; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
   .slot-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: 800; }
   .team-1 { color: #38bdf8; }
   .team-2 { color: #f87171; }
-  .field-label { font-size: 0.68rem; color: #9ca3af; font-weight: 700; text-transform: uppercase; }
+  .field-label { font-size: 0.65rem; color: #9ca3af; font-weight: 700; text-transform: uppercase; }
   select {
     width: 100%; background: #0f121c; color: #fff; border: 1px solid #3f4766;
-    padding: 6px; border-radius: 8px; font-size: 0.82rem; font-weight: 600;
+    padding: 6px; border-radius: 8px; font-size: 0.8rem; font-weight: 600;
   }
   #start-btn {
     margin-top: auto; width: 100%; padding: 14px; border: none; border-radius: 12px;
@@ -39,10 +38,9 @@
     font-size: 1.05rem; font-weight: 900; letter-spacing: 1px; cursor: pointer;
   }
 
-  /* Battle HUD */
   #battle-hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; flex-direction: column; justify-content: space-between; padding: 10px; }
   .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; pointer-events: auto; }
-  .status-panel { display: flex; flex-direction: column; gap: 6px; width: 36%; max-width: 190px; }
+  .status-panel { display: flex; flex-direction: column; gap: 6px; width: 37%; max-width: 195px; }
   .fighter-hud { background: rgba(15, 18, 28, 0.88); border: 1px solid #2e344e; border-radius: 8px; padding: 6px 8px; }
   .fighter-hud.active-turn { border-color: #facc15; box-shadow: 0 0 10px rgba(250, 204, 21, 0.4); }
   .fh-top { display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 800; margin-bottom: 3px; }
@@ -60,25 +58,24 @@
   #mic-btn.listening { background: #dc2626; border-color: #fca5a5; animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
 
-  /* Log & QTE Overlay */
   #log-banner {
-    align-self: center; background: rgba(10, 12, 20, 0.85); border: 1px solid #374151;
+    align-self: center; background: rgba(10, 12, 20, 0.86); border: 1px solid #374151;
     padding: 6px 14px; border-radius: 20px; font-size: 0.78rem; font-weight: 700; text-align: center; max-width: 92%;
   }
+
   #qte-overlay {
-    position: fixed; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.55);
+    position: fixed; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.6);
     display: none; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto;
   }
   .qte-title { font-size: 1.05rem; font-weight: 900; color: #facc15; margin-bottom: 10px; text-shadow: 0 2px 6px #000; text-align: center; padding: 0 12px; }
   .qte-bar { width: 82%; max-width: 340px; height: 28px; background: #1f2937; border: 2px solid #fff; border-radius: 14px; position: relative; overflow: hidden; margin-bottom: 16px; }
-  .qte-zone { position: absolute; top: 0; bottom: 0; width: 14%; left: 43%; background: #22c55e; box-shadow: 0 0 12px #22c55e; }
+  .qte-zone { position: absolute; top: 0; bottom: 0; width: 16%; left: 42%; background: #22c55e; box-shadow: 0 0 12px #22c55e; }
   .qte-cursor { position: absolute; top: 0; bottom: 0; width: 6px; background: #ef4444; left: 0%; }
   #qte-tap-btn {
     padding: 18px 36px; font-size: 1.1rem; font-weight: 900; border-radius: 16px;
     border: 2px solid #fde047; background: #dc2626; color: #fff; cursor: pointer;
   }
 
-  /* Bottom Command Menu */
   .bottom-menu { pointer-events: auto; background: rgba(13, 16, 26, 0.94); border: 1px solid #2e354f; border-radius: 14px; padding: 10px; }
   .turn-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem; font-weight: 800; }
   .moves-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
@@ -91,7 +88,6 @@
   .m-name { font-size: 0.82rem; font-weight: 800; }
   .m-sub { font-size: 0.66rem; color: #9ca3af; margin-top: 2px; }
 
-  /* End Screen */
   #end-screen {
     position: fixed; inset: 0; z-index: 30; background: rgba(9, 11, 18, 0.95);
     display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;
@@ -106,9 +102,8 @@
 </head>
 <body>
 
-<div id="canvas-container"></div>
+<canvas id="arena-canvas"></canvas>
 
-<!-- Setup Screen -->
 <div id="setup-screen">
   <div class="title">JJS Turn-Based 3D</div>
   <div class="row">
@@ -119,7 +114,6 @@
   <button id="start-btn" onclick="startBattle()">START BATTLE</button>
 </div>
 
-<!-- Battle HUD -->
 <div id="battle-hud">
   <div class="top-bar">
     <div class="status-panel" id="team1-hud"></div>
@@ -141,7 +135,6 @@
   </div>
 </div>
 
-<!-- QTE Dodge Overlay -->
 <div id="qte-overlay">
   <div class="qte-title" id="qte-prompt">DODGE INCOMING ATTACK!</div>
   <div class="qte-bar">
@@ -151,18 +144,16 @@
   <button id="qte-tap-btn" ontouchstart="resolveQTE(event)" onclick="resolveQTE(event)">TAP / SAY "DODGE"!</button>
 </div>
 
-<!-- Win/Lose Screen -->
 <div id="end-screen">
   <div id="end-title">VICTORY</div>
   <div id="end-sub">Team 1 Wins the Match!</div>
   <button id="rematch-btn" onclick="returnToSetup()">CHARACTER SELECT</button>
 </div>
 
-<script src="https://cloudflare.com"></script>
 <script>
 const ROSTER = {
   gojo: {
-    name: "Gojo", movesetName: "Limitless (Gojo)", color: 0x38bdf8,
+    name: "Gojo", movesetName: "Limitless (Gojo)", color: "#38bdf8", hair: "#f8fafc", blindfold: true,
     moves: [
       { name: "Rapid Punches", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Basic Combo" },
       { name: "Lapse Blue", cost: 30, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "blue", desc: "30 CE | Pull & Stun" },
@@ -171,7 +162,7 @@ const ROSTER = {
     ]
   },
   sukuna: {
-    name: "Yuji / Sukuna", movesetName: "Vessel / Shrine (Sukuna)", color: 0xef4444,
+    name: "Yuji / Sukuna", movesetName: "Vessel / Shrine (Sukuna)", color: "#ef4444", hair: "#fda4af",
     moves: [
       { name: "Cursed Strikes", cost: 0, gain: 25, dmg: 18, dodgeable: false, vfx: "melee", desc: "+25 CE | Heavy Hits" },
       { name: "Dismantle", cost: 30, gain: 0, dmg: 30, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 CE | Inflicts Bleed" },
@@ -180,7 +171,7 @@ const ROSTER = {
     ]
   },
   megumi: {
-    name: "Megumi", movesetName: "Ten Shadows (Megumi)", color: 0x6366f1,
+    name: "Megumi", movesetName: "Ten Shadows (Megumi)", color: "#6366f1", hair: "#1e1b4b",
     moves: [
       { name: "Shadow Strike", cost: 0, gain: 25, dmg: 15, dodgeable: false, vfx: "melee", desc: "+25 CE | Weapon Combo" },
       { name: "Divine Dog: Totality", cost: 30, gain: 0, dmg: 34, dodgeable: true, status: "bleed", vfx: "dog", desc: "30 CE | Shikigami Claw" },
@@ -189,7 +180,7 @@ const ROSTER = {
     ]
   },
   hakari: {
-    name: "Hakari", movesetName: "Restless Gambler (Hakari)", color: 0x22c55e,
+    name: "Hakari", movesetName: "Restless Gambler (Hakari)", color: "#22c55e", hair: "#fde047",
     moves: [
       { name: "Rough Energy", cost: 0, gain: 30, dmg: 17, dodgeable: false, vfx: "melee", desc: "+30 CE | Serrated Hit" },
       { name: "Shutter Doors", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "doors", desc: "25 CE | Trap & Stun" },
@@ -198,7 +189,7 @@ const ROSTER = {
     ]
   },
   toji: {
-    name: "Toji", movesetName: "Heavenly Restriction (Toji)", color: 0x94a3b8,
+    name: "Toji", movesetName: "Heavenly Restriction (Toji)", color: "#94a3b8", hair: "#0f172a",
     moves: [
       { name: "Playful Cloud", cost: 0, gain: 30, dmg: 21, dodgeable: false, vfx: "melee", desc: "+30 Stamina | Brutal Hit" },
       { name: "Chain of 1000 Miles", cost: 30, gain: 0, dmg: 35, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 Stamina | Long Slash" },
@@ -207,7 +198,7 @@ const ROSTER = {
     ]
   },
   yuta: {
-    name: "Yuta", movesetName: "Queen of Curses (Yuta)", color: 0xf472b6,
+    name: "Yuta", movesetName: "Queen of Curses (Yuta)", color: "#f472b6", hair: "#1e293b",
     moves: [
       { name: "Katana Slash", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "slash", desc: "+25 CE | Cursed Blade" },
       { name: "Rika Manifestation", cost: 35, gain: 0, dmg: 38, dodgeable: true, status: "stun", vfx: "rika", desc: "35 CE | Rika Slam" },
@@ -216,7 +207,7 @@ const ROSTER = {
     ]
   },
   mahito: {
-    name: "Mahito", movesetName: "Perfection (Mahito)", color: 0x8b5cf6,
+    name: "Mahito", movesetName: "Perfection (Mahito)", color: "#8b5cf6", hair: "#cbd5e1",
     moves: [
       { name: "Soul Whip", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Morph Strike" },
       { name: "Body Repel", cost: 35, gain: 0, dmg: 36, dodgeable: true, vfx: "purple", desc: "35 CE | Transfigured Wave" },
@@ -225,7 +216,7 @@ const ROSTER = {
     ]
   },
   choso: {
-    name: "Choso", movesetName: "Blood Manipulation (Choso)", color: 0xb91c1c,
+    name: "Choso", movesetName: "Blood Manipulation (Choso)", color: "#b91c1c", hair: "#18181b",
     moves: [
       { name: "Crimson Edge", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Blood Dagger" },
       { name: "Supernova", cost: 30, gain: 0, dmg: 33, dodgeable: true, status: "bleed", vfx: "red", desc: "30 CE | Blood Orbs" },
@@ -234,7 +225,7 @@ const ROSTER = {
     ]
   },
   todo: {
-    name: "Todo", movesetName: "Boogie Woogie (Todo)", color: 0xf59e0b,
+    name: "Todo", movesetName: "Boogie Woogie (Todo)", color: "#f59e0b", hair: "#27272a",
     moves: [
       { name: "530,000 IQ Combo", cost: 0, gain: 28, dmg: 18, dodgeable: false, vfx: "melee", desc: "+28 CE | Heavy Kick" },
       { name: "Boogie Woogie", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "blue", desc: "25 CE | Swap Disorient" },
@@ -243,7 +234,7 @@ const ROSTER = {
     ]
   },
   kashimo: {
-    name: "Kashimo", movesetName: "Thunder God (Kashimo)", color: 0x06b6d4,
+    name: "Kashimo", movesetName: "Thunder God (Kashimo)", color: "#06b6d4", hair: "#67e8f9",
     moves: [
       { name: "Nyoi Staff", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Static Combo" },
       { name: "Lightning Discharge", cost: 35, gain: 0, dmg: 42, dodgeable: true, status: "stun", vfx: "nue", desc: "35 CE | Sure-Hit Bolt" },
@@ -266,6 +257,7 @@ let turnOrder = [];
 let currentTurnIdx = 0;
 let selectedTargetIdx = 0;
 let battleActive = false;
+let activeVFX = null;
 
 let qteActive = false;
 let qtePos = 0;
@@ -273,63 +265,162 @@ let qteDir = 1;
 let qteAnimId = null;
 let pendingAttack = null;
 
-let scene, camera, renderer, vfxGroup;
+// Self-contained 3D Isometric/Perspective Canvas Renderer
+const canvas = document.getElementById('arena-canvas');
+const ctx = canvas.getContext('2d');
 
-function initThree() {
-  const container = document.getElementById('canvas-container');
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b0d14);
-  scene.fog = new THREE.Fog(0x0b0d14, 15, 36);
+function resizeCanvas() {
+  canvas.width = window.innerWidth * Math.min(window.devicePixelRatio || 1, 2);
+  canvas.height = window.innerHeight * Math.min(window.devicePixelRatio || 1, 2);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
 
-  camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(0, 6.2, 11.2);
-  camera.lookAt(0, 1.1, 0);
-
-  renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  container.appendChild(renderer.domElement);
-
-  const ambient = new THREE.AmbientLight(0xffffff, 0.7);
-  scene.add(ambient);
-  const dir = new THREE.DirectionalLight(0xffffff, 0.95);
-  dir.position.set(6, 12, 8);
-  scene.add(dir);
-
-  // Arena Platform & Pillars
-  const floor = new THREE.Mesh(
-    new THREE.CylinderGeometry(8.5, 8.5, 0.5, 32),
-    new THREE.MeshStandardMaterial({ color: 0x1e2436, roughness: 0.7 })
-  );
-  floor.position.y = -0.25;
-  scene.add(floor);
-
-  const grid = new THREE.GridHelper(14, 14, 0x7c3aed, 0x262d45);
-  grid.position.y = 0.01;
-  scene.add(grid);
-
-  vfxGroup = new THREE.Group();
-  scene.add(vfxGroup);
-
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
-
-  animate();
+function project3D(x, y, z) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const fov = Math.min(w, h) * 0.95;
+  const camY = 4.2;
+  const camZ = 10.5;
+  const dz = camZ - z;
+  const scale = fov / Math.max(dz, 1);
+  return {
+    sx: w * 0.5 + x * scale,
+    sy: h * 0.48 - (y - camY) * scale,
+    scale
+  };
 }
 
-function animate() {
-  requestAnimationFrame(animate);
-  const t = Date.now() * 0.003;
-  fighters.forEach((f, i) => {
-    if (f.mesh && f.hp > 0) {
-      f.mesh.position.y = 1.0 + Math.sin(t + i) * 0.06;
+function drawArena() {
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Sky / Domain backdrop gradient
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.35, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.7);
+  grad.addColorStop(0, '#1e1b4b');
+  grad.addColorStop(1, '#090b12');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 3D Arena Platform Floor
+  const center = project3D(0, 0, 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(center.sx, center.sy, center.scale * 5.8, center.scale * 2.3, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#181e30';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#7c3aed';
+  ctx.stroke();
+
+  // Grid lines on arena
+  ctx.strokeStyle = 'rgba(124, 58, 237, 0.25)';
+  ctx.lineWidth = 2;
+  for (let gx = -4; gx <= 4; gx += 2) {
+    const p1 = project3D(gx, 0, -3);
+    const p2 = project3D(gx, 0, 3);
+    ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Sort fighters back-to-front by Z
+  const sorted = [...fighters].sort((a, b) => a.z - b.z);
+  const t = Date.now() * 0.004;
+
+  sorted.forEach((f, idx) => {
+    if (f.hp <= 0) return;
+    const bob = Math.sin(t + idx) * 0.08;
+    const base = project3D(f.x, 0, f.z);
+    const top = project3D(f.x, 1.8 + bob, f.z);
+    const bodyH = base.sy - top.sy;
+    const bodyW = bodyH * 0.44;
+    const info = ROSTER[f.charKey];
+
+    // Team ring under feet
+    ctx.beginPath();
+    ctx.ellipse(base.sx, base.sy, bodyW * 0.85, bodyW * 0.35, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = f.team === 1 ? '#38bdf8' : '#ef4444';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Torso (Blocky JJS style)
+    ctx.fillStyle = info.color;
+    ctx.fillRect(base.sx - bodyW * 0.5, top.sy + bodyH * 0.32, bodyW, bodyH * 0.48);
+
+    // Legs
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(base.sx - bodyW * 0.45, top.sy + bodyH * 0.8, bodyW * 0.38, bodyH * 0.2);
+    ctx.fillRect(base.sx + bodyW * 0.07, top.sy + bodyH * 0.8, bodyW * 0.38, bodyH * 0.2);
+
+    // Head
+    const headSize = bodyW * 0.78;
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(base.sx - headSize * 0.5, top.sy, headSize, headSize);
+
+    // Hair
+    ctx.fillStyle = info.hair;
+    ctx.fillRect(base.sx - headSize * 0.54, top.sy - headSize * 0.18, headSize * 1.08, headSize * 0.35);
+
+    // Gojo blindfold
+    if (info.blindfold) {
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(base.sx - headSize * 0.52, top.sy + headSize * 0.28, headSize * 1.04, headSize * 0.24);
+    }
+
+    // Floating Name & Target Marker
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${Math.max(12, Math.round(bodyW * 0.35))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(f.name, base.sx, top.sy - headSize * 0.35);
+
+    if (f.id === selectedTargetIdx && battleActive) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillText('▼ TARGET', base.sx, top.sy - headSize * 0.75);
     }
   });
-  renderer.render(scene, camera);
+
+  // Render 3D Custom Summons & VFX
+  if (activeVFX) {
+    const p = project3D(activeVFX.x, 1.1, activeVFX.z);
+    const s = p.scale;
+    ctx.save();
+    if (activeVFX.type === 'rika') {
+      // Rika Apparition Model
+      ctx.fillStyle = 'rgba(30, 27, 75, 0.88)';
+      ctx.beginPath(); ctx.arc(p.sx, p.sy - s * 0.4, s * 0.95, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(p.sx, p.sy - s * 0.7, s * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath(); ctx.arc(p.sx, p.sy - s * 0.7, s * 0.16, 0, Math.PI * 2); ctx.fill();
+    } else if (activeVFX.type === 'dog' || activeVFX.type === 'nue' || activeVFX.type === 'toad') {
+      // Ten Shadows Shikigami Model
+      ctx.fillStyle = activeVFX.type === 'nue' ? '#facc15' : (activeVFX.type === 'toad' ? '#10b981' : '#0f172a');
+      ctx.beginPath();
+      ctx.moveTo(p.sx - s * 1.2, p.sy - s * 0.5);
+      ctx.lineTo(p.sx, p.sy - s * 0.1);
+      ctx.lineTo(p.sx + s * 1.2, p.sy - s * 0.5);
+      ctx.lineTo(p.sx, p.sy + s * 0.4);
+      ctx.closePath();
+      ctx.fill();
+    } else if (activeVFX.type === 'shrine' || activeVFX.type === 'doors') {
+      ctx.fillStyle = activeVFX.type === 'shrine' ? '#991b1b' : '#16a34a';
+      ctx.fillRect(p.sx - s * 0.8, p.sy - s * 1.1, s * 0.3, s * 1.5);
+      ctx.fillRect(p.sx + s * 0.5, p.sy - s * 1.1, s * 0.3, s * 1.5);
+      ctx.fillRect(p.sx - s * 1.0, p.sy - s * 1.2, s * 2.0, s * 0.25);
+    } else {
+      const colMap = { blue: '#38bdf8', red: '#ef4444', purple: '#a855f7', green: '#22c55e', jackpot: '#facc15', slash: '#f43f5e', beam: '#dc2626', spear: '#e2e8f0', melee: '#ffffff' };
+      ctx.fillStyle = colMap[activeVFX.type] || '#ffffff';
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, s * (activeVFX.type === 'purple' ? 0.9 : 0.55), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  requestAnimationFrame(drawArena);
 }
+requestAnimationFrame(drawArena);
 
 function setMode(m) {
   gameMode = m;
@@ -372,47 +463,19 @@ function toggleSlotType(i) {
   renderSetupSlots();
 }
 
-function createFighterMesh(charKey, team) {
-  const group = new THREE.Group();
-  const col = ROSTER[charKey].color;
-  const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.42, 0.42, 1.3, 16),
-    new THREE.MeshStandardMaterial({ color: col })
-  );
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.36, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0xfde68a })
-  );
-  head.position.y = 0.9;
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 0.72, 24),
-    new THREE.MeshBasicMaterial({ color: team === 1 ? 0x38bdf8 : 0xef4444, side: THREE.DoubleSide })
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = -0.95;
-  group.add(body, head, ring);
-  return group;
-}
-
 function startBattle() {
   document.getElementById('setup-screen').style.display = 'none';
   document.getElementById('end-screen').style.display = 'none';
   document.getElementById('battle-hud').style.display = 'flex';
 
-  fighters.forEach(f => scene.remove(f.mesh));
   fighters = [];
-
   const count = gameMode === '1v1' ? 2 : 4;
   const positions = gameMode === '1v1'
-    ? [[-2.8, 1, 0], [2.8, 1, 0]]
-    : [[-3.1, 1, -1.8], [3.1, 1, -1.8], [-3.1, 1, 1.8], [3.1, 1, 1.8]];
+    ? [[-2.4, 0], [2.4, 0]]
+    : [[-2.6, -1.4], [2.6, -1.4], [-2.6, 1.4], [2.6, 1.4]];
 
   for (let i = 0; i < count; i++) {
     const cfg = slotConfigs[i];
-    const mesh = createFighterMesh(cfg.char, cfg.team);
-    mesh.position.set(...positions[i]);
-    scene.add(mesh);
-
     fighters.push({
       id: i,
       team: cfg.team,
@@ -426,7 +489,8 @@ function startBattle() {
       maxCe: 100,
       dodgeStreak: 0,
       statuses: {},
-      mesh
+      x: positions[i][0],
+      z: positions[i][1]
     });
   }
 
@@ -450,10 +514,7 @@ function beginTurn() {
   }
 
   const actor = fighters[turnOrder[currentTurnIdx]];
-  if (actor.hp <= 0) {
-    nextTurn();
-    return;
-  }
+  if (actor.hp <= 0) { nextTurn(); return; }
 
   if (actor.statuses.bleed > 0) {
     actor.hp = Math.max(0, actor.hp - 10);
@@ -480,7 +541,7 @@ function beginTurn() {
   updateHUD();
 
   if (actor.type === 'ai') {
-    document.getElementById('command-panel').style.opacity = '0.5';
+    document.getElementById('command-panel').style.opacity = '0.6';
     document.getElementById('moves-container').innerHTML = '<div style="grid-column:span 2; text-align:center; padding:12px;">AI Thinking...</div>';
     setTimeout(() => {
       const usable = ROSTER[actor.movesetKey].moves.filter(m => m.cost <= actor.ce);
@@ -551,7 +612,7 @@ function startQTE(target, move) {
 
   function step() {
     if (!qteActive) return;
-    qtePos += qteDir * 2.4;
+    qtePos += qteDir * 2.3;
     if (qtePos >= 100) { qtePos = 100; qteDir = -1; }
     if (qtePos <= 0) { qtePos = 0; qteDir = 1; }
     document.getElementById('qte-cursor').style.left = qtePos + '%';
@@ -573,50 +634,9 @@ function resolveQTE(e) {
   executeAttack(actor, target, move, result);
 }
 
-function spawnCustomVFX(type, startPos, endPos) {
-  while (vfxGroup.children.length > 0) vfxGroup.remove(vfxGroup.children[0]);
-
-  if (type === 'rika') {
-    const rika = new THREE.Group();
-    const torso = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.2, 12), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, transparent: true, opacity: 0.85 }));
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-    head.position.y = 1.4;
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
-    eye.position.set(0, 1.45, 0.55);
-    rika.add(torso, head, eye);
-    rika.position.set(endPos.x, 1.5, endPos.z);
-    vfxGroup.add(rika);
-  } else if (type === 'dog' || type === 'nue' || type === 'toad') {
-    const shiki = new THREE.Group();
-    const col = type === 'nue' ? 0xfacc15 : (type === 'toad' ? 0x10b981 : 0x111827);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.5), new THREE.MeshStandardMaterial({ color: col }));
-    const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.7), new THREE.MeshStandardMaterial({ color: col }));
-    wingL.position.set(-1.1, 0.3, 0);
-    const wingR = wingL.clone();
-    wingR.position.set(1.1, 0.3, 0);
-    shiki.add(body, wingL, wingR);
-    shiki.position.set(endPos.x, 1.6, endPos.z);
-    vfxGroup.add(shiki);
-  } else if (type === 'shrine' || type === 'doors') {
-    const pillars = new THREE.Group();
-    for (let x = -1.2; x <= 1.2; x += 1.2) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.8, 0.35), new THREE.MeshStandardMaterial({ color: type === 'shrine' ? 0x991b1b : 0x16a34a }));
-      p.position.set(endPos.x + x, 1.4, endPos.z);
-      pillars.add(p);
-    }
-    vfxGroup.add(pillars);
-  } else {
-    const colMap = { blue: 0x38bdf8, red: 0xef4444, purple: 0xa855f7, green: 0x22c55e, jackpot: 0xfacc15, slash: 0xf43f5e, beam: 0xdc2626, spear: 0xe2e8f0, melee: 0xffffff };
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(type === 'purple' ? 1.1 : 0.65, 16, 16), new THREE.MeshBasicMaterial({ color: colMap[type] || 0xffffff }));
-    orb.position.set(endPos.x, 1.2, endPos.z);
-    vfxGroup.add(orb);
-  }
-
-  setTimeout(() => { while (vfxGroup.children.length > 0) vfxGroup.remove(vfxGroup.children[0]); }, 750);
-}
-
 function executeAttack(actor, target, move, defenseResult) {
-  spawnCustomVFX(move.vfx, actor.mesh.position, target.mesh.position);
+  activeVFX = { type: move.vfx, x: target.x, z: target.z };
+  setTimeout(() => { activeVFX = null; }, 700);
 
   if (defenseResult === 'dodge') {
     target.dodgeStreak++;
@@ -646,7 +666,7 @@ function executeAttack(actor, target, move, defenseResult) {
   }
 
   target.hp = Math.max(0, target.hp - dmg);
-  if (move.status && defenseResult !== 'dodge') {
+  if (move.status) {
     if (move.status === 'jackpot') actor.statuses.jackpot = 2;
     else target.statuses[move.status] = 1;
   }
@@ -782,7 +802,6 @@ function toggleMic() {
   recognition.start();
 }
 
-initThree();
 renderSetupSlots();
 </script>
 </body>
