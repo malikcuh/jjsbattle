@@ -4,17 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Jujutsu Arena 3D</title>
-  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.jsS"></script>
+  <link href="https://googleapis.com" rel="stylesheet" />
+  <link href="https://googleapis.com" rel="stylesheet" />
+  <script src="https://tailwindcss.com"></script>
   <script type="importmap">
     {
       "imports": {
-        "react": "https://esm.sh/react@18.3.1",
-        "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-        "three": "https://esm.sh/three@0.161.0",
-        "peerjs": "https://esm.sh/peerjs@1.5.4"
+        "react": "https://esm.sh",
+        "react-dom/client": "https://esm.sh",
+        "three": "https://esm.sh",
+        "peerjs": "https://esm.sh"
       }
     }
   </script>
@@ -51,6 +50,18 @@
       buildDomainConstructModel
     } from './models.js';
 
+    // Deterministic Seeded PRNG (Mulberry32) so Host & Guest never desync on RNG rolls
+    function createSeededRng(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
     function ArenaWidget() {
       const [matchStarted, setMatchStarted] = useState(false);
       const [battleFormat, setBattleFormat] = useState("1v1");
@@ -58,12 +69,13 @@
       const [selectedTarget, setSelectedTarget] = useState("p2");
       const [isPlaying, setIsPlaying] = useState(true);
 
-      // Online Mode (PeerJS P2P Room)
+      // Multiplayer Room State ("local" | "host" | "guest")
       const [onlineRole, setOnlineRole] = useState("local");
       const [roomCode, setRoomCode] = useState("");
       const [joinCodeInput, setJoinCodeInput] = useState("");
-            const [netStatus, setNetStatus] = useState("Offline / Local");
+      const [netStatus, setNetStatus] = useState("Offline / Local");
       const [guestReady, setGuestReady] = useState(false);
+
       const peerRef = useRef(null);
       const connRef = useRef(null);
       const onlineRoleRef = useRef("local");
@@ -159,18 +171,15 @@
             setSlotConfigs((prev) => ({ ...prev, p2: { ...data.cfg, controller: "human" } }));
             if (typeof data.ready === "boolean") {
               setGuestReady(data.ready);
-              setNetStatus(data.ready ? "P2 is READY! You can start the battle" : "P2 is picking loadout...");
+              setNetStatus(data.ready ? "P2 is READY! You can start the battle" : "P2 is customizing loadout...");
             }
-          } else if (data.type === "GUEST_READY" && role === "host") {
-            setGuestReady(!!data.ready);
-            setNetStatus(data.ready ? "P2 is READY! You can start the battle" : "P2 un-readied");
           } else if (data.type === "START_MATCH") {
             setBattleFormat(data.fmt);
             setSlotConfigs(data.cfgs);
             matchStartedRef.current = true;
             setMatchStarted(true);
             setIsPlaying(true);
-            actionRef.current?.startMatch(data.fmt, data.cfgs);
+            actionRef.current?.startMatch(data.fmt, data.cfgs, data.seed);
           } else if (data.type === "RETURN_TO_ROSTER") {
             matchStartedRef.current = false;
             setMatchStarted(false);
@@ -192,7 +201,7 @@
       }, []);
 
       const hostOnlineRoom = useCallback(() => {
-        if (!Peer) { setNetStatus("PeerJS blocked in browser"); return; }
+        if (!Peer) { setNetStatus("PeerJS unavailable"); return; }
         peerRef.current?.destroy();
         const code = Math.random().toString(36).substring(2, 6).toUpperCase();
         setRoomCode(code); setOnlineRole("host"); setBattleFormat("1v1"); setSetupSlotTab("p1"); setGuestReady(false);
@@ -223,6 +232,7 @@
         setOnlineRole("local"); setRoomCode(""); setGuestReady(false); setNetStatus("Offline / Local");
         setSlotConfigs((prev) => ({ ...prev, p2: { ...prev.p2, controller: "ai" } }));
       }, []);
+
       const isLocalController = useCallback((slotId) => {
         const f = hudRef.current?.fighters?.[slotId];
         if (!f || f.controller !== "human") return false;
@@ -335,7 +345,6 @@
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
       }, [matchStarted, hud.phase, hud.activeSlot, selectedTarget, isLocalController]);
-
       useEffect(() => {
         const canvas = canvasRef.current;
         const viewportWrap = viewportWrapRef.current;
@@ -343,6 +352,9 @@
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(15857145);
         scene.fog = new THREE.Fog(15857145, 24, 54);
+
+        // Deterministic PRNG seeded by Host at match start so both peers roll identical Black Flashes, Stuns & QTE zones
+        let nextRand = createSeededRng(1337);
 
         const getViewportSize = () => {
           const rect = (viewportWrap ?? canvas).getBoundingClientRect();
@@ -485,8 +497,9 @@
           });
         };
 
+        // Uses shared nextRand() so both peers apply identical status rolls
         const applyStatus = (target, id, turns, potency, chance = 1) => {
-          if (Math.random() > chance) return;
+          if (nextRand() > chance) return;
           const existing = target.statuses.find((s) => s.id === id);
           if (existing) { existing.turns = Math.max(existing.turns, turns); existing.potency = Math.max(existing.potency, potency); }
           else target.statuses.push({ id, label: STATUS_META[id].label, turns, potency });
@@ -567,7 +580,7 @@
           const bypassGuard = (attacker.fighterId === "toji" && label.includes("Inverted Spear")) || (attacker.fighterId === "higuruma" && label.includes("Executioner"));
           const blocked = defender.blocking && dmg < 45 && !bypassGuard;
           const blackFlashChance = Math.min(0.95, 0.05 + attacker.dodgeStreak * 0.1);
-          const isBlackFlash = !blocked && dmg > 0 && Math.random() < blackFlashChance;
+          const isBlackFlash = !blocked && dmg > 0 && nextRand() < blackFlashChance;
           const rawDmg = Math.round(dmg * debuffMult * (isBlackFlash ? 1.45 : 1));
           const finalDmg = blocked ? Math.round(rawDmg * 0.5) : rawDmg;
 
@@ -680,7 +693,8 @@
           }
         };
 
-                const startQteOrExecute = (attacker, defender, skill, onHitExecute) => {
+        // Defender-Only QTE: Only the defending player renders the bar or can respond
+        const startQteOrExecute = (attacker, defender, skill, onHitExecute) => {
           const defFighter = fighters[defender];
           const canHumanDodge = skill.dodgeable && defFighter.controller === "human" && defFighter.hp > 0 && !defFighter.statuses.some((s) => s.id === "stun");
           if (!canHumanDodge) { onHitExecute("failed"); return; }
@@ -688,7 +702,7 @@
           const isLocalDefender = isLocalController(defender);
           const dodgeWidth = 0.10;
           const blockWidth = 0.28;
-          const center = 0.26 + Math.random() * 0.48;
+          const center = 0.26 + nextRand() * 0.48;
 
           qteState.active = true;
           qteState.attacker = attacker;
@@ -947,16 +961,17 @@
           const target = enemies.reduce((best, curr) => fighters[curr].hp < fighters[best].hp ? curr : best, enemies[0]);
           const aiCfg = FIGHTERS[ai.fighterId];
           if (ai.cursedEnergy >= (ai.jackpotActive ? 0 : aiCfg.ultimate.ceCost)) { triggerAwaken(aiSlot, target, true); return; }
-          if ((ai.hp < 36 || ai.cursedEnergy < 20) && !ai.blocking && Math.random() < 0.6) { triggerGuard(aiSlot, true); return; }
+          if ((ai.hp < 36 || ai.cursedEnergy < 20) && !ai.blocking && nextRand() < 0.6) { triggerGuard(aiSlot, true); return; }
           const ready = [0, 1, 2].filter((idx) => {
             const sk = aiCfg.skills[ai.loadout[idx]];
             return sk && ai.cooldowns[idx] <= 0 && ai.cursedEnergy >= (ai.jackpotActive ? 0 : sk.ceCost);
           });
-          if (ready.length > 0 && Math.random() < 0.75) { triggerSkill(aiSlot, ready[Math.floor(Math.random() * ready.length)], target, true); return; }
+          if (ready.length > 0 && nextRand() < 0.75) { triggerSkill(aiSlot, ready[Math.floor(nextRand() * ready.length)], target, true); return; }
           triggerM1(aiSlot, target, true);
         };
 
-        const configureAndResetMatch = (fmt, cfgs) => {
+        const configureAndResetMatch = (fmt, cfgs, seed = 1337) => {
+          nextRand = createSeededRng(seed);
           const pos1v1 = { p1: { x: -3.4, z: 0, rotY: Math.PI / 2 }, p2: { x: 3.4, z: 0, rotY: -Math.PI / 2 }, p3: { x: -4.2, z: 3, rotY: Math.PI / 2 }, p4: { x: 4.2, z: 3, rotY: -Math.PI / 2 } };
           const pos2v2 = { p1: { x: -3.6, z: -2.1, rotY: Math.PI / 2 }, p2: { x: 3.6, z: -2.1, rotY: -Math.PI / 2 }, p3: { x: -3.6, z: 2.1, rotY: Math.PI / 2 }, p4: { x: 3.6, z: 2.1, rotY: -Math.PI / 2 } };
           const posMap = fmt === "1v1" ? pos1v1 : pos2v2;
@@ -969,7 +984,9 @@
             f.statuses = []; f.kills = 0; f.damageDealt = 0; f.dodgeStreak = 0; f.blackFlashCount = 0; f.lastAction = "Ready";
             applyFighterTheme(rigs[k], FIGHTERS[f.fighterId], false);
           });
-          qteState.active = false; arenaState.destroyedCount = 0; arenaState.turnNumber = 1; arenaState.activeSlot = "p1"; arenaState.winnerTeam = null;
+          qteState.active = false;
+          setQteHud((prev) => ({ ...prev, active: false, result: "pending" }));
+          arenaState.destroyedCount = 0; arenaState.turnNumber = 1; arenaState.activeSlot = "p1"; arenaState.winnerTeam = null;
           if (fighters.p1.controller === "ai") { arenaState.phase = "ai_thinking"; arenaState.phaseTimer = 0.65; arenaState.battleBanner = "Turn 1 · P1 (AI) Thinking..."; }
           else { arenaState.phase = "slot_select"; arenaState.battleBanner = `Turn 1 · P1 (${FIGHTERS[fighters.p1.fighterId].label}) Choose Move`; }
           spawnArenaProps(); syncRigTransforms();
@@ -991,9 +1008,10 @@
             if (onlineRoleRef.current !== "local") sendNetPacket({ type: "ACTION", kind: "qte_result", outcome });
             resolveQteOutcome(outcome);
           },
-          startMatch: (fmt, cfgs) => configureAndResetMatch(fmt, cfgs),
-          reset: () => configureAndResetMatch(battleFormatRef.current, slotConfigsRef.current)
+          startMatch: (fmt, cfgs, seed) => configureAndResetMatch(fmt, cfgs, seed),
+          reset: () => configureAndResetMatch(battleFormatRef.current, slotConfigsRef.current, Math.floor(Math.random() * 1000000))
         };
+
         let targetRadius = 16, radius = 16, theta = 0.18, phi = 1.02;
         const pointers = new Map();
         const onPointerDown = (e) => {
@@ -1047,12 +1065,12 @@
                 const phaseProgress = (2.45 - arenaState.phaseTimer) * qteState.speed * Math.PI;
                 qteState.cursor = 0.5 - 0.45 * Math.cos(phaseProgress);
                 if (qteCursorRef.current) qteCursorRef.current.style.left = `${qteState.cursor * 100}%`;
-              if (arenaState.phaseTimer <= 0) {
-               if (onlineRoleRef.current !== "local" && isLocalController(qteState.defender)) {
-                 sendNetPacket({ type: "ACTION", kind: "qte_result", outcome: "failed" });
-               }
-               resolveQteOutcome("failed");
-             }
+                if (arenaState.phaseTimer <= 0) {
+                  if (onlineRoleRef.current !== "local" && isLocalController(qteState.defender)) {
+                    sendNetPacket({ type: "ACTION", kind: "qte_result", outcome: "failed" });
+                  }
+                  resolveQteOutcome("failed");
+                }
               } else if (arenaState.phase === "ai_thinking") {
                 arenaState.phaseTimer -= dt;
                 if (arenaState.phaseTimer <= 0) runAiTurn();
@@ -1160,22 +1178,22 @@
         frameId = requestAnimationFrame(tick);
         return () => { cancelAnimationFrame(frameId); resizeObserver.disconnect(); renderer.dispose(); };
       }, []);
-
-            const canEditSlot = (slot) => {
+      const canEditSlot = (slot) => {
         if (onlineRole === "host") return slot === "p1";
         if (onlineRole === "guest") return slot === "p2";
         return true;
       };
 
       const handleStartMatch = () => {
+        const seed = Math.floor(Math.random() * 1000000);
         if (onlineRole === "host") {
           if (!connRef.current || !guestReady) return;
-          sendNetPacket({ type: "START_MATCH", fmt: battleFormat, cfgs: slotConfigs });
+          sendNetPacket({ type: "START_MATCH", fmt: battleFormat, cfgs: slotConfigs, seed });
         }
         matchStartedRef.current = true;
         setMatchStarted(true);
         setIsPlaying(true);
-        actionRef.current?.startMatch(battleFormat, slotConfigs);
+        actionRef.current?.startMatch(battleFormat, slotConfigs, seed);
       };
 
       const handleReturnToRoster = () => {
@@ -1222,7 +1240,7 @@
       const currentSetup = slotConfigs[setupSlotTab];
       const currentSetupFighter = FIGHTERS[currentSetup.fighterId];
 
-            return React.createElement("div", { className: "w-screen h-[100dvh] bg-[#1e2025] text-[#e6e8f0] flex flex-col select-none overflow-hidden" },
+      return React.createElement("div", { className: "w-screen h-[100dvh] bg-[#1e2025] text-[#e6e8f0] flex flex-col select-none overflow-hidden" },
         !matchStarted && React.createElement("div", { className: "w-full h-full overflow-y-auto p-3.5 sm:p-5 flex flex-col gap-3.5 max-w-4xl mx-auto" },
           React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b border-[#363840] pb-3" },
             React.createElement("div", { className: "flex items-center gap-2" },
@@ -1511,6 +1529,3 @@
   </script>
 </body>
 </html>
-
-
-
