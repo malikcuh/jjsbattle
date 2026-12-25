@@ -3,45 +3,132 @@ import * as THREE from 'three';
 export function buildFighterRig(scene, config, team) {
   const root = new THREE.Group();
   scene.add(root);
-  const outfitMat = new THREE.MeshStandardMaterial({ color: config.primaryColor, roughness: 0.88, metalness: 0.05 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: config.accentColor, roughness: 0.8, metalness: 0.1 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: config.skinColor, roughness: 0.9, metalness: 0 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: config.hairColor, roughness: 0.92, metalness: 0 });
 
+  const outfitMat = new THREE.MeshStandardMaterial({ color: config.primaryColor, roughness: 0.85, metalness: 0.05 });
+  const pantsMat = new THREE.MeshStandardMaterial({
+    color: config.id === "toji" ? 0xe2e8f0 : config.id === "kashimo" ? 0x1e293b : config.primaryColor,
+    roughness: 0.88
+  });
+  const accentMat = new THREE.MeshStandardMaterial({ color: config.accentColor, roughness: 0.75, metalness: 0.1 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: config.skinColor, roughness: 0.9 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: config.hairColor, roughness: 0.9 });
+
+  // 1. LEGS (Baggy pants for Toji & Kashimo)
+  const legW = ["toji", "kashimo"].includes(config.id) ? 0.30 : 0.24;
   const makeLeg = (xOff) => {
     const pivot = new THREE.Group();
     pivot.position.set(xOff, 1.05, 0);
-    const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.02, 0.26), outfitMat);
+    const legMesh = new THREE.Mesh(new THREE.BoxGeometry(legW, 1.02, legW + 0.02), pantsMat);
     legMesh.position.y = -0.51;
     pivot.add(legMesh);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.34), accentMat);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.35), accentMat);
     shoe.position.set(0, -0.98, 0.04);
     pivot.add(shoe);
     root.add(pivot);
     return pivot;
   };
-  const leftLeg = makeLeg(-0.16);
-  const rightLeg = makeLeg(0.16);
+  const leftLeg = makeLeg(-0.17);
+  const rightLeg = makeLeg(0.17);
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.34), outfitMat);
-  torso.position.set(0, 1.41, 0);
+  // 2. TORSO (Broader muscular build for Todo & Toji)
+  const torsoW = config.id === "todo" ? 0.78 : config.id === "toji" ? 0.68 : 0.60;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, 0.74, 0.36), outfitMat);
+  torso.position.set(0, 1.42, 0);
   root.add(torso);
 
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.38), accentMat);
+  // Collar / Scarf / Tie / Coat Tails
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.05, 0.15, 0.40), accentMat);
   collar.position.set(0, 0.34, 0);
   torso.add(collar);
 
+  // Long Coat / Robe Skirt for Hakari, Kenjaku, Choso, Higuruma
+  if (["hakari", "kenjaku", "choso", "higuruma"].includes(config.id)) {
+    const coatSkirt = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.06, 0.52, 0.40), outfitMat);
+    coatSkirt.position.set(0, -0.54, -0.02);
+    torso.add(coatSkirt);
+  }
+
+  // Higuruma white dress shirt & tie + gold lapel pin
+  if (config.id === "higuruma") {
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.38), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    torso.add(shirt);
+    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+    badge.rotation.x = Math.PI / 2;
+    badge.position.set(-0.18, 0.16, 0.19);
+    torso.add(badge);
+  }
+
+  // Kenjaku gold monk sash
+  if (config.id === "kenjaku") {
+    const sash = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.04, 0.12, 0.39), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+    sash.rotation.z = 0.55;
+    torso.add(sash);
+  }
+
+  // Toji Inventory Curse Worm draped over torso
+  if (config.id === "toji") {
+    const wormMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.6 });
+    for (let w = 0; w < 5; w++) {
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), wormMat);
+      seg.position.set(-0.26 + w * 0.13, 0.32 - w * 0.13, 0.18);
+      torso.add(seg);
+    }
+  }
+
+  // 3. HEAD & DISTINCTIVE HAIRSTYLES (No facial features!)
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), skinMat);
-  head.position.set(0, 1.99, 0);
+  head.position.set(0, 2.0, 0);
   root.add(head);
 
-  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, 0.48), hairMat);
-  hair.position.set(0, 0.18, -0.02);
-  head.add(hair);
+  const hairGroup = new THREE.Group();
+  head.add(hairGroup);
+  const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.20, 0.46), hairMat);
+  hairCap.position.set(0, 0.19, -0.02);
+  hairGroup.add(hairCap);
+
+  // Character-specific hair silhouettes
+  if (config.id === "gojo") {
+    for (let i = 0; i < 7; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 5), hairMat);
+      const a = (i / 7) * Math.PI * 2;
+      spike.position.set(Math.cos(a) * 0.14, 0.34, Math.sin(a) * 0.14);
+      spike.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+      hairGroup.add(spike);
+    }
+  } else if (config.id === "megumi") {
+    for (let i = 0; i < 10; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.38, 5), hairMat);
+      const a = (i / 10) * Math.PI * 2;
+      spike.position.set(Math.cos(a) * 0.22, 0.26, Math.sin(a) * 0.22);
+      spike.rotation.set(Math.sin(a) * 0.65, 0, -Math.cos(a) * 0.65);
+      hairGroup.add(spike);
+    }
+  } else if (config.id === "yuji" || config.id === "hakari") {
+    for (let i = 0; i < 6; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 5), hairMat);
+      const a = (i / 6) * Math.PI * 2;
+      spike.position.set(Math.cos(a) * 0.15, 0.30, Math.sin(a) * 0.15);
+      hairGroup.add(spike);
+    }
+  } else if (config.id === "mahito" || config.id === "kenjaku") {
+    const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.16), hairMat);
+    backHair.position.set(0, -0.10, -0.22);
+    hairGroup.add(backHair);
+  } else if (config.id === "choso" || config.id === "kashimo") {
+    [-0.24, 0.24].forEach((bx) => {
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), hairMat);
+      bun.position.set(bx, 0.28, -0.05);
+      hairGroup.add(bun);
+    });
+  } else if (config.id === "todo") {
+    const topKnot = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.30, 8), hairMat);
+    topKnot.position.set(0, 0.34, -0.08);
+    hairGroup.add(topKnot);
+  }
 
   const blindfold = new THREE.Mesh(
     new THREE.BoxGeometry(0.45, 0.13, 0.45),
-    new THREE.MeshStandardMaterial({ color: 593174, roughness: 0.9, metalness: 0 })
+    new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 })
   );
   blindfold.position.set(0, 0.03, 0.01);
   blindfold.visible = !!config.blindfold;
@@ -49,61 +136,104 @@ export function buildFighterRig(scene, config, team) {
 
   const stitches = new THREE.Mesh(
     new THREE.BoxGeometry(0.44, 0.035, 0.44),
-    new THREE.MeshBasicMaterial({ color: 4524554 })
+    new THREE.MeshBasicMaterial({ color: 0x450a0a })
   );
-  stitches.position.set(0, 0.08, 0.01);
+  stitches.position.set(0, 0.09, 0.01);
   stitches.visible = !!config.stitchMark;
   head.add(stitches);
 
-  const makeArm = (xOff) => {
+  // 4. ARMS (Short sleeves for Toji & Todo)
+  const armX = torsoW * 0.5 + 0.13;
+  const makeArm = (xOff, isLeft) => {
     const pivot = new THREE.Group();
     pivot.position.set(xOff, 1.72, 0);
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.66, 0.2), outfitMat);
+    const sleeveMat = ["toji", "todo"].includes(config.id) ? skinMat : outfitMat;
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.66, 0.20), sleeveMat);
     upper.position.y = -0.33;
     pivot.add(upper);
-    const fist = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.2, 0.21), skinMat);
-    fist.position.y = -0.68;
-    pivot.add(fist);
+    // Todo's Vibraslap prosthetic on left hand
+    if (config.id === "todo" && isLeft) {
+      const vibra = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.28), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+      vibra.position.y = -0.68;
+      pivot.add(vibra);
+    } else {
+      const fist = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.20, 0.21), skinMat);
+      fist.position.y = -0.68;
+      pivot.add(fist);
+    }
     root.add(pivot);
     return pivot;
   };
-  const leftArm = makeArm(-0.44);
-  const rightArm = makeArm(0.44);
+  const leftArm = makeArm(-armX, true);
+  const rightArm = makeArm(armX, false);
 
+  // 5. DISTINCT SIGNATURE WEAPONS (Only Toji, Higuruma, Kashimo, Yuta hold weapons!)
   const weaponGroup = new THREE.Group();
-  weaponGroup.position.set(0, -0.68, 0.22);
-  const hilt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 0.42, 8),
-    new THREE.MeshStandardMaterial({ color: 1976635, roughness: 0.6 })
-  );
-  hilt.rotation.x = Math.PI / 2;
-  weaponGroup.add(hilt);
+  weaponGroup.position.set(0, -0.68, 0.12);
 
-  const bladeColor = config.id === "yuta" ? 16361684 : config.id === "kashimo" ? 2282478 : config.id === "higuruma" ? 16497444 : 10090212;
-  const bladeEmissive = config.id === "yuta" ? 14362487 : config.id === "kashimo" ? 440020 : config.id === "higuruma" ? 14251782 : 889992;
-  const bladeLength = config.id === "kashimo" ? 1.55 : config.id === "yuta" ? 1.15 : config.id === "higuruma" ? 0.65 : 0.85;
-  const blade = new THREE.Mesh(
-    new THREE.BoxGeometry(config.id === "higuruma" ? 0.28 : 0.055, config.id === "kashimo" ? 0.06 : config.id === "higuruma" ? 0.28 : 0.14, bladeLength),
-    new THREE.MeshStandardMaterial({ color: bladeColor, emissive: bladeEmissive, emissiveIntensity: 0.35, roughness: 0.3 })
-  );
-  blade.position.z = bladeLength * 0.62;
-  weaponGroup.add(blade);
-
-  const prong = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, 0.12, 0.36),
-    new THREE.MeshStandardMaterial({ color: 6220500, emissive: 1013358, emissiveIntensity: 0.35 })
-  );
-  prong.position.set(0, 0.1, 0.35);
-  prong.rotation.x = -0.35;
-  prong.visible = config.id === "toji";
-  weaponGroup.add(prong);
-
-  weaponGroup.visible = ["toji", "yuta", "kashimo", "higuruma"].includes(config.id);
+  if (config.id === "toji") {
+    // INVERTED SPEAR OF HEAVEN (Jitte forked dagger)
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.34, 8), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+    grip.rotation.x = Math.PI / 2;
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+    guard.position.z = 0.18;
+    const mainBlade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.14, 0.78),
+      new THREE.MeshStandardMaterial({ color: 0x99f6e4, emissive: 0x0d9488, emissiveIntensity: 0.4, metalness: 0.6, roughness: 0.2 })
+    );
+    mainBlade.position.z = 0.56;
+    const sideProng = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.09, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x0f766e, emissiveIntensity: 0.4 })
+    );
+    sideProng.position.set(0, 0.11, 0.36);
+    sideProng.rotation.x = -0.38;
+    weaponGroup.add(grip, guard, mainBlade, sideProng);
+  } else if (config.id === "higuruma") {
+    // HIGURUMA'S GAVEL (Mallet head + long shaft)
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.035, 1.05, 10),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 })
+    );
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.z = 0.38;
+    const malletHead = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.17, 0.48, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.35, roughness: 0.35 })
+    );
+    malletHead.rotation.z = Math.PI / 2;
+    malletHead.position.z = 0.86;
+    weaponGroup.add(shaft, malletHead);
+  } else if (config.id === "kashimo") {
+    // KASHIMO'S NYOI BO-STAFF (Long two-handed polearm centered in hand)
+    const staff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.038, 2.25, 12),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x06b6d4, emissiveIntensity: 0.45, metalness: 0.5 })
+    );
+    staff.rotation.x = Math.PI / 2;
+    staff.position.z = 0.18;
+    weaponGroup.add(staff);
+  } else if (config.id === "yuta") {
+    // YUTA'S CURSED KATANA (Circular tsuba guard + slim blade)
+    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.36, 8), new THREE.MeshStandardMaterial({ color: 0x090d16 }));
+    hilt.rotation.x = Math.PI / 2;
+    const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0xfbbf24 }));
+    tsuba.rotation.x = Math.PI / 2;
+    tsuba.position.z = 0.18;
+    const katanaBlade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, 0.08, 1.18),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xec4899, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.2 })
+    );
+    katanaBlade.position.z = 0.78;
+    weaponGroup.add(hilt, tsuba, katanaBlade);
+  } else {
+    weaponGroup.visible = false;
+  }
   rightArm.add(weaponGroup);
 
   const shield = new THREE.Mesh(
     new THREE.SphereGeometry(1.18, 20, 16),
-    new THREE.MeshStandardMaterial({ color: 3718648, transparent: true, opacity: 0.35, roughness: 0.85, metalness: 0 })
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, roughness: 0.85 })
   );
   shield.position.y = 1.25;
   shield.visible = false;
@@ -111,7 +241,7 @@ export function buildFighterRig(scene, config, team) {
 
   const teamRing = new THREE.Mesh(
     new THREE.RingGeometry(0.55, 0.72, 28),
-    new THREE.MeshBasicMaterial({ color: team === "blue" ? 165063 : 14753096, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    new THREE.MeshBasicMaterial({ color: team === "blue" ? 0x0284c7 : 0xe11d48, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
   );
   teamRing.rotation.x = -Math.PI / 2;
   teamRing.position.y = 0.025;
@@ -128,51 +258,45 @@ export function buildFighterRig(scene, config, team) {
 
   const statusHalo = new THREE.Mesh(
     new THREE.TorusGeometry(0.32, 0.045, 8, 24),
-    new THREE.MeshBasicMaterial({ color: 16436245, transparent: true, opacity: 0.9 })
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 })
   );
   statusHalo.rotation.x = Math.PI / 2;
-  statusHalo.position.y = 2.42;
+  statusHalo.position.y = 2.48;
   statusHalo.visible = false;
   root.add(statusHalo);
 
-  return { root, torso, head, hair, blindfold, stitches, leftArm, rightArm, leftLeg, rightLeg, shield, auraRing, weaponGroup, statusHalo };
+  return { root, torso, head, hair: hairCap, blindfold, stitches, leftArm, rightArm, leftLeg, rightLeg, shield, auraRing, weaponGroup, statusHalo };
 }
 
 export function applyFighterTheme(rig, config, awakened) {
   const awakenedPrimaryMap = {
-    gojo: 16317180, yuji: 4524554, hakari: 413243, megumi: 593174,
-    toji: 274222, mahito: 3223169, choso: 4524554, todo: 1981066,
-    yuta: 5244708, kashimo: 537412, kenjaku: 3018853, higuruma: 4333574
+    gojo: 0xf8fafc, yuji: 0x450a0a, hakari: 0x064e3b, megumi: 0x090d16,
+    toji: 0x042f2e, mahito: 0x312e81, choso: 0x450a0a, todo: 0x1e3a8a,
+    yuta: 0x500724, kashimo: 0x083344, kenjaku: 0x2e1065, higuruma: 0x422006
   };
   const awakenedAccentMap = {
-    gojo: 11032055, yuji: 14427686, hakari: 3462041, megumi: 6514417,
-    toji: 3003583, mahito: 12616956, choso: 16281969, todo: 6333946,
-    yuta: 16020150, kashimo: 2282478, kenjaku: 16096779, higuruma: 16707722
+    gojo: 0xa855f7, yuji: 0xdc2626, hakari: 0x34d399, megumi: 0x6366f1,
+    toji: 0x2dd4bf, mahito: 0xc084fc, choso: 0xf87171, todo: 0x60a5fa,
+    yuta: 0xf472b6, kashimo: 0x22d3ee, kenjaku: 0xf59e0b, higuruma: 0xfef08a
   };
   const primary = awakened ? awakenedPrimaryMap[config.id] : config.primaryColor;
   const accent = awakened ? awakenedAccentMap[config.id] : config.accentColor;
 
   rig.torso.material.color.setHex(primary);
-  rig.torso.children[0].material = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.85, metalness: 0 });
+  rig.torso.children[0].material = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.85 });
   rig.head.material.color.setHex(config.skinColor);
-  rig.hair.material.color.setHex(awakened && config.id === "yuji" ? 1579035 : config.hairColor);
+  rig.hair.material.color.setHex(awakened && config.id === "yuji" ? 0x18181b : config.hairColor);
   rig.blindfold.visible = !!config.blindfold && !awakened;
   rig.stitches.visible = !!config.stitchMark;
-  rig.weaponGroup.visible = ["toji", "yuta", "kashimo", "higuruma"].includes(config.id);
-  if (rig.weaponGroup.children[2]) rig.weaponGroup.children[2].visible = config.id === "toji";
 
-  const bladeMesh = rig.weaponGroup.children[1];
-  if (bladeMesh) {
-    const bladeMat = bladeMesh.material;
-    const bladeColor = config.id === "yuta" ? 16361684 : config.id === "kashimo" ? 2282478 : config.id === "higuruma" ? 16497444 : 10090212;
-    const bladeEmissive = config.id === "yuta" ? 14362487 : config.id === "kashimo" ? 440020 : config.id === "higuruma" ? 14251782 : 889992;
-    bladeMat.color.setHex(bladeColor);
-    bladeMat.emissive.setHex(bladeEmissive);
+  if (!["toji", "todo"].includes(config.id)) {
+    rig.leftArm.children[0].material.color.setHex(primary);
+    rig.rightArm.children[0].material.color.setHex(primary);
   }
-
-  [rig.leftArm, rig.rightArm, rig.leftLeg, rig.rightLeg].forEach((limb) => {
-    limb.children[0].material.color.setHex(primary);
-  });
+  if (!["toji", "kashimo"].includes(config.id)) {
+    rig.leftLeg.children[0].material.color.setHex(primary);
+    rig.rightLeg.children[0].material.color.setHex(primary);
+  }
   rig.auraRing.material.color.setHex(accent);
   rig.auraRing.visible = awakened;
 }
