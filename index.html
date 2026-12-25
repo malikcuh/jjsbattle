@@ -13,10 +13,10 @@
   
   /* Setup Screen */
   #setup-screen {
-    position: fixed; inset: 0; z-index: 20; background: rgba(11, 13, 20, 0.94);
+    position: fixed; inset: 0; z-index: 20; background: rgba(11, 13, 20, 0.95);
     display: flex; flex-direction: column; padding: 14px; overflow-y: auto;
   }
-  .title { font-size: 1.35rem; font-weight: 900; text-align: center; color: #a855f7; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .title { font-size: 1.3rem; font-weight: 900; text-align: center; color: #a855f7; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
   .row { display: flex; gap: 8px; margin-bottom: 10px; justify-content: center; flex-wrap: wrap; }
   button.pill {
     background: #1e2235; border: 1px solid #374151; color: #e5e7eb; padding: 8px 14px;
@@ -24,13 +24,14 @@
   }
   button.pill.active { background: #7c3aed; border-color: #c084fc; color: #fff; }
   .slots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .slot-card { background: #161926; border: 1px solid #2d334d; border-radius: 10px; padding: 8px; }
-  .slot-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.8rem; font-weight: 800; }
+  .slot-card { background: #161926; border: 1px solid #2d334d; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .slot-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: 800; }
   .team-1 { color: #38bdf8; }
   .team-2 { color: #f87171; }
+  .field-label { font-size: 0.68rem; color: #9ca3af; font-weight: 700; text-transform: uppercase; }
   select {
     width: 100%; background: #0f121c; color: #fff; border: 1px solid #3f4766;
-    padding: 6px; border-radius: 8px; font-size: 0.85rem; font-weight: 600;
+    padding: 6px; border-radius: 8px; font-size: 0.82rem; font-weight: 600;
   }
   #start-btn {
     margin-top: auto; width: 100%; padding: 14px; border: none; border-radius: 12px;
@@ -40,46 +41,46 @@
 
   /* Battle HUD */
   #battle-hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; flex-direction: column; justify-content: space-between; padding: 10px; }
-  .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: auto; }
-  .status-panel { display: flex; flex-direction: column; gap: 6px; width: 46%; max-width: 220px; }
-  .fighter-hud { background: rgba(15, 18, 28, 0.85); border: 1px solid #2e344e; border-radius: 8px; padding: 6px 8px; }
-  .fighter-hud.active-turn { border-color: #facc15; box-shadow: 0 0 10px rgba(250, 204, 21, 0.35); }
+  .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; pointer-events: auto; }
+  .status-panel { display: flex; flex-direction: column; gap: 6px; width: 36%; max-width: 190px; }
+  .fighter-hud { background: rgba(15, 18, 28, 0.88); border: 1px solid #2e344e; border-radius: 8px; padding: 6px 8px; }
+  .fighter-hud.active-turn { border-color: #facc15; box-shadow: 0 0 10px rgba(250, 204, 21, 0.4); }
   .fh-top { display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 800; margin-bottom: 3px; }
   .bar-bg { width: 100%; height: 6px; background: #1f2438; border-radius: 4px; overflow: hidden; margin-bottom: 3px; }
   .hp-fill { height: 100%; background: #22c55e; transition: width 0.25s; }
   .ce-fill { height: 100%; background: #38bdf8; transition: width 0.25s; }
-  .badges { display: flex; flex-wrap: wrap; gap: 3px; font-size: 0.62rem; }
+  .badges { display: flex; flex-wrap: wrap; gap: 3px; font-size: 0.6rem; }
   .badge { background: #312e81; color: #c7d2fe; padding: 1px 5px; border-radius: 4px; font-weight: 700; }
 
-  .top-controls { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .top-controls { display: flex; flex-direction: column; gap: 5px; align-items: center; }
   #mic-btn, #fs-btn {
-    background: rgba(15, 18, 28, 0.9); border: 1px solid #4b5563; color: #fff;
-    padding: 7px 10px; border-radius: 8px; font-size: 0.75rem; font-weight: 800; cursor: pointer;
+    background: rgba(15, 18, 28, 0.92); border: 1px solid #4b5563; color: #fff;
+    padding: 6px 9px; border-radius: 8px; font-size: 0.7rem; font-weight: 800; cursor: pointer; white-space: nowrap;
   }
   #mic-btn.listening { background: #dc2626; border-color: #fca5a5; animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
 
   /* Log & QTE Overlay */
   #log-banner {
-    align-self: center; background: rgba(10, 12, 20, 0.82); border: 1px solid #374151;
-    padding: 6px 14px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; text-align: center; max-width: 90%;
+    align-self: center; background: rgba(10, 12, 20, 0.85); border: 1px solid #374151;
+    padding: 6px 14px; border-radius: 20px; font-size: 0.78rem; font-weight: 700; text-align: center; max-width: 92%;
   }
   #qte-overlay {
     position: fixed; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.55);
     display: none; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto;
   }
-  .qte-title { font-size: 1.1rem; font-weight: 900; color: #facc15; margin-bottom: 10px; text-shadow: 0 2px 6px #000; }
+  .qte-title { font-size: 1.05rem; font-weight: 900; color: #facc15; margin-bottom: 10px; text-shadow: 0 2px 6px #000; text-align: center; padding: 0 12px; }
   .qte-bar { width: 82%; max-width: 340px; height: 28px; background: #1f2937; border: 2px solid #fff; border-radius: 14px; position: relative; overflow: hidden; margin-bottom: 16px; }
   .qte-zone { position: absolute; top: 0; bottom: 0; width: 14%; left: 43%; background: #22c55e; box-shadow: 0 0 12px #22c55e; }
   .qte-cursor { position: absolute; top: 0; bottom: 0; width: 6px; background: #ef4444; left: 0%; }
   #qte-tap-btn {
-    padding: 18px 42px; font-size: 1.2rem; font-weight: 900; border-radius: 16px;
+    padding: 18px 36px; font-size: 1.1rem; font-weight: 900; border-radius: 16px;
     border: 2px solid #fde047; background: #dc2626; color: #fff; cursor: pointer;
   }
 
   /* Bottom Command Menu */
-  .bottom-menu { pointer-events: auto; background: rgba(13, 16, 26, 0.92); border: 1px solid #2e354f; border-radius: 14px; padding: 10px; }
-  .turn-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.82rem; font-weight: 800; }
+  .bottom-menu { pointer-events: auto; background: rgba(13, 16, 26, 0.94); border: 1px solid #2e354f; border-radius: 14px; padding: 10px; }
+  .turn-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem; font-weight: 800; }
   .moves-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
   .move-btn {
     background: #1e2336; border: 1px solid #3b4466; border-radius: 10px; padding: 9px 8px;
@@ -88,11 +89,11 @@
   .move-btn:disabled { opacity: 0.4; cursor: not-allowed; }
   .move-btn.ult { grid-column: span 2; background: linear-gradient(90deg, #4c1d95, #831843); border-color: #f472b6; }
   .m-name { font-size: 0.82rem; font-weight: 800; }
-  .m-sub { font-size: 0.68rem; color: #9ca3af; margin-top: 2px; }
+  .m-sub { font-size: 0.66rem; color: #9ca3af; margin-top: 2px; }
 
   /* End Screen */
   #end-screen {
-    position: fixed; inset: 0; z-index: 30; background: rgba(9, 11, 18, 0.94);
+    position: fixed; inset: 0; z-index: 30; background: rgba(9, 11, 18, 0.95);
     display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center;
   }
   #end-title { font-size: 2rem; font-weight: 900; margin-bottom: 10px; }
@@ -161,7 +162,7 @@
 <script>
 const ROSTER = {
   gojo: {
-    name: "Gojo", color: 0x38bdf8,
+    name: "Gojo", movesetName: "Limitless (Gojo)", color: 0x38bdf8,
     moves: [
       { name: "Rapid Punches", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Basic Combo" },
       { name: "Lapse Blue", cost: 30, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "blue", desc: "30 CE | Pull & Stun" },
@@ -170,7 +171,7 @@ const ROSTER = {
     ]
   },
   sukuna: {
-    name: "Yuji / Sukuna", color: 0xef4444,
+    name: "Yuji / Sukuna", movesetName: "Vessel / Shrine (Sukuna)", color: 0xef4444,
     moves: [
       { name: "Cursed Strikes", cost: 0, gain: 25, dmg: 18, dodgeable: false, vfx: "melee", desc: "+25 CE | Heavy Hits" },
       { name: "Dismantle", cost: 30, gain: 0, dmg: 30, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 CE | Inflicts Bleed" },
@@ -179,7 +180,7 @@ const ROSTER = {
     ]
   },
   megumi: {
-    name: "Megumi", color: 0x6366f1,
+    name: "Megumi", movesetName: "Ten Shadows (Megumi)", color: 0x6366f1,
     moves: [
       { name: "Shadow Strike", cost: 0, gain: 25, dmg: 15, dodgeable: false, vfx: "melee", desc: "+25 CE | Weapon Combo" },
       { name: "Divine Dog: Totality", cost: 30, gain: 0, dmg: 34, dodgeable: true, status: "bleed", vfx: "dog", desc: "30 CE | Shikigami Claw" },
@@ -188,7 +189,7 @@ const ROSTER = {
     ]
   },
   hakari: {
-    name: "Hakari", color: 0x22c55e,
+    name: "Hakari", movesetName: "Restless Gambler (Hakari)", color: 0x22c55e,
     moves: [
       { name: "Rough Energy", cost: 0, gain: 30, dmg: 17, dodgeable: false, vfx: "melee", desc: "+30 CE | Serrated Hit" },
       { name: "Shutter Doors", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "doors", desc: "25 CE | Trap & Stun" },
@@ -197,7 +198,7 @@ const ROSTER = {
     ]
   },
   toji: {
-    name: "Toji", color: 0x94a3b8,
+    name: "Toji", movesetName: "Heavenly Restriction (Toji)", color: 0x94a3b8,
     moves: [
       { name: "Playful Cloud", cost: 0, gain: 30, dmg: 21, dodgeable: false, vfx: "melee", desc: "+30 Stamina | Brutal Hit" },
       { name: "Chain of 1000 Miles", cost: 30, gain: 0, dmg: 35, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 Stamina | Long Slash" },
@@ -206,7 +207,7 @@ const ROSTER = {
     ]
   },
   yuta: {
-    name: "Yuta", color: 0xf472b6,
+    name: "Yuta", movesetName: "Queen of Curses (Yuta)", color: 0xf472b6,
     moves: [
       { name: "Katana Slash", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "slash", desc: "+25 CE | Cursed Blade" },
       { name: "Rika Manifestation", cost: 35, gain: 0, dmg: 38, dodgeable: true, status: "stun", vfx: "rika", desc: "35 CE | Rika Slam" },
@@ -215,7 +216,7 @@ const ROSTER = {
     ]
   },
   mahito: {
-    name: "Mahito", color: 0x8b5cf6,
+    name: "Mahito", movesetName: "Perfection (Mahito)", color: 0x8b5cf6,
     moves: [
       { name: "Soul Whip", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Morph Strike" },
       { name: "Body Repel", cost: 35, gain: 0, dmg: 36, dodgeable: true, vfx: "purple", desc: "35 CE | Transfigured Wave" },
@@ -224,7 +225,7 @@ const ROSTER = {
     ]
   },
   choso: {
-    name: "Choso", color: 0xb91c1c,
+    name: "Choso", movesetName: "Blood Manipulation (Choso)", color: 0xb91c1c,
     moves: [
       { name: "Crimson Edge", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Blood Dagger" },
       { name: "Supernova", cost: 30, gain: 0, dmg: 33, dodgeable: true, status: "bleed", vfx: "red", desc: "30 CE | Blood Orbs" },
@@ -233,7 +234,7 @@ const ROSTER = {
     ]
   },
   todo: {
-    name: "Todo", color: 0xf59e0b,
+    name: "Todo", movesetName: "Boogie Woogie (Todo)", color: 0xf59e0b,
     moves: [
       { name: "530,000 IQ Combo", cost: 0, gain: 28, dmg: 18, dodgeable: false, vfx: "melee", desc: "+28 CE | Heavy Kick" },
       { name: "Boogie Woogie", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "blue", desc: "25 CE | Swap Disorient" },
@@ -242,7 +243,7 @@ const ROSTER = {
     ]
   },
   kashimo: {
-    name: "Kashimo", color: 0x06b6d4,
+    name: "Kashimo", movesetName: "Thunder God (Kashimo)", color: 0x06b6d4,
     moves: [
       { name: "Nyoi Staff", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Static Combo" },
       { name: "Lightning Discharge", cost: 35, gain: 0, dmg: 42, dodgeable: true, status: "stun", vfx: "nue", desc: "35 CE | Sure-Hit Bolt" },
@@ -254,10 +255,10 @@ const ROSTER = {
 
 let gameMode = '1v1';
 let slotConfigs = [
-  { team: 1, type: 'human', char: 'gojo' },
-  { team: 2, type: 'ai', char: 'sukuna' },
-  { team: 1, type: 'ai', char: 'megumi' },
-  { team: 2, type: 'ai', char: 'toji' }
+  { team: 1, type: 'human', char: 'gojo', moveset: 'gojo' },
+  { team: 2, type: 'ai', char: 'sukuna', moveset: 'sukuna' },
+  { team: 1, type: 'ai', char: 'megumi', moveset: 'megumi' },
+  { team: 2, type: 'ai', char: 'toji', moveset: 'toji' }
 ];
 
 let fighters = [];
@@ -266,45 +267,44 @@ let currentTurnIdx = 0;
 let selectedTargetIdx = 0;
 let battleActive = false;
 
-// QTE state
 let qteActive = false;
 let qtePos = 0;
 let qteDir = 1;
 let qteAnimId = null;
 let pendingAttack = null;
 
-// Three.js Scene
 let scene, camera, renderer, vfxGroup;
 
 function initThree() {
   const container = document.getElementById('canvas-container');
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0d14);
-  scene.fog = new THREE.Fog(0x0b0d14, 14, 34);
+  scene.fog = new THREE.Fog(0x0b0d14, 15, 36);
 
   camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(0, 6.5, 11.5);
-  camera.lookAt(0, 1.2, 0);
+  camera.position.set(0, 6.2, 11.2);
+  camera.lookAt(0, 1.1, 0);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
 
-  const ambient = new THREE.AmbientLight(0xffffff, 0.65);
+  const ambient = new THREE.AmbientLight(0xffffff, 0.7);
   scene.add(ambient);
-  const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.95);
   dir.position.set(6, 12, 8);
   scene.add(dir);
 
-  // Arena Floor
-  const floorGeo = new THREE.CylinderGeometry(8.5, 8.5, 0.5, 32);
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e2436, roughness: 0.7 });
-  const floor = new THREE.Mesh(floorGeo, floorMat);
+  // Arena Platform & Pillars
+  const floor = new THREE.Mesh(
+    new THREE.CylinderGeometry(8.5, 8.5, 0.5, 32),
+    new THREE.MeshStandardMaterial({ color: 0x1e2436, roughness: 0.7 })
+  );
   floor.position.y = -0.25;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(14, 14, 0x4c1d95, 0x262d45);
+  const grid = new THREE.GridHelper(14, 14, 0x7c3aed, 0x262d45);
   grid.position.y = 0.01;
   scene.add(grid);
 
@@ -338,20 +338,30 @@ function setMode(m) {
   renderSetupSlots();
 }
 
+function onCharChange(i, val) {
+  slotConfigs[i].char = val;
+  slotConfigs[i].moveset = val;
+  renderSetupSlots();
+}
+
 function renderSetupSlots() {
   const count = gameMode === '1v1' ? 2 : 4;
   const container = document.getElementById('slots-container');
   container.innerHTML = '';
   for (let i = 0; i < count; i++) {
     const s = slotConfigs[i];
-    const options = Object.keys(ROSTER).map(k => `<option value="${k}" ${s.char === k ? 'selected' : ''}>${ROSTER[k].name}</option>`).join('');
+    const charOpts = Object.keys(ROSTER).map(k => `<option value="${k}" ${s.char === k ? 'selected' : ''}>${ROSTER[k].name}</option>`).join('');
+    const moveOpts = Object.keys(ROSTER).map(k => `<option value="${k}" ${s.moveset === k ? 'selected' : ''}>${ROSTER[k].movesetName}</option>`).join('');
     container.innerHTML += `
       <div class="slot-card">
         <div class="slot-header">
           <span class="${s.team === 1 ? 'team-1' : 'team-2'}">Team ${s.team}</span>
-          <button class="pill" style="padding:3px 8px; font-size:0.72rem;" onclick="toggleSlotType(${i})">${s.type.toUpperCase()}</button>
+          <button class="pill" style="padding:3px 8px; font-size:0.7rem;" onclick="toggleSlotType(${i})">${s.type.toUpperCase()}</button>
         </div>
-        <select onchange="slotConfigs[${i}].char = this.value">${options}</select>
+        <div class="field-label">Fighter</div>
+        <select onchange="onCharChange(${i}, this.value)">${charOpts}</select>
+        <div class="field-label">Moveset</div>
+        <select onchange="slotConfigs[${i}].moveset = this.value">${moveOpts}</select>
       </div>
     `;
   }
@@ -375,7 +385,7 @@ function createFighterMesh(charKey, team) {
   );
   head.position.y = 0.9;
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 0.7, 24),
+    new THREE.RingGeometry(0.55, 0.72, 24),
     new THREE.MeshBasicMaterial({ color: team === 1 ? 0x38bdf8 : 0xef4444, side: THREE.DoubleSide })
   );
   ring.rotation.x = -Math.PI / 2;
@@ -394,8 +404,8 @@ function startBattle() {
 
   const count = gameMode === '1v1' ? 2 : 4;
   const positions = gameMode === '1v1'
-    ? [[-3.2, 1, 0], [3.2, 1, 0]]
-    : [[-3.5, 1, -2.0], [3.5, 1, -2.0], [-3.5, 1, 2.0], [3.5, 1, 2.0]];
+    ? [[-2.8, 1, 0], [2.8, 1, 0]]
+    : [[-3.1, 1, -1.8], [3.1, 1, -1.8], [-3.1, 1, 1.8], [3.1, 1, 1.8]];
 
   for (let i = 0; i < count; i++) {
     const cfg = slotConfigs[i];
@@ -408,6 +418,7 @@ function startBattle() {
       team: cfg.team,
       type: cfg.type,
       charKey: cfg.char,
+      movesetKey: cfg.moveset,
       name: ROSTER[cfg.char].name,
       hp: 150,
       maxHp: 150,
@@ -444,7 +455,6 @@ function beginTurn() {
     return;
   }
 
-  // Process start-of-turn status effects
   if (actor.statuses.bleed > 0) {
     actor.hp = Math.max(0, actor.hp - 10);
     actor.statuses.bleed--;
@@ -473,7 +483,7 @@ function beginTurn() {
     document.getElementById('command-panel').style.opacity = '0.5';
     document.getElementById('moves-container').innerHTML = '<div style="grid-column:span 2; text-align:center; padding:12px;">AI Thinking...</div>';
     setTimeout(() => {
-      const usable = ROSTER[actor.charKey].moves.filter(m => m.cost <= actor.ce);
+      const usable = ROSTER[actor.movesetKey].moves.filter(m => m.cost <= actor.ce);
       const chosen = usable[Math.floor(Math.random() * usable.length)];
       const target = enemies[Math.floor(Math.random() * enemies.length)];
       initiateMove(actor, target, chosen);
@@ -496,7 +506,7 @@ function cycleTarget() {
 function renderMoveButtons(actor) {
   const container = document.getElementById('moves-container');
   container.innerHTML = '';
-  ROSTER[actor.charKey].moves.forEach((m, idx) => {
+  ROSTER[actor.movesetKey].moves.forEach((m, idx) => {
     const disabled = actor.ce < m.cost ? 'disabled' : '';
     container.innerHTML += `
       <button class="move-btn ${m.ult ? 'ult' : ''}" ${disabled} onclick="playerSelectMove(${idx})">
@@ -510,7 +520,7 @@ function renderMoveButtons(actor) {
 function playerSelectMove(moveIdx) {
   const actor = fighters[turnOrder[currentTurnIdx]];
   if (actor.type !== 'human') return;
-  const move = ROSTER[actor.charKey].moves[moveIdx];
+  const move = ROSTER[actor.movesetKey].moves[moveIdx];
   if (actor.ce < move.cost) return;
   const target = fighters[selectedTargetIdx];
   initiateMove(actor, target, move);
@@ -557,7 +567,6 @@ function resolveQTE(e) {
   cancelAnimationFrame(qteAnimId);
   document.getElementById('qte-overlay').style.display = 'none';
 
-  // Narrow green zone is 43% to 57%
   const result = (qtePos >= 42 && qtePos <= 58) ? 'dodge' : 'block';
   const { actor, target, move } = pendingAttack;
   pendingAttack = null;
@@ -568,7 +577,6 @@ function spawnCustomVFX(type, startPos, endPos) {
   while (vfxGroup.children.length > 0) vfxGroup.remove(vfxGroup.children[0]);
 
   if (type === 'rika') {
-    // Distinct 3D Rika Apparition Model
     const rika = new THREE.Group();
     const torso = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.2, 12), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, transparent: true, opacity: 0.85 }));
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
@@ -579,7 +587,6 @@ function spawnCustomVFX(type, startPos, endPos) {
     rika.position.set(endPos.x, 1.5, endPos.z);
     vfxGroup.add(rika);
   } else if (type === 'dog' || type === 'nue' || type === 'toad') {
-    // Distinct 3D Ten Shadows Shikigami Geometry
     const shiki = new THREE.Group();
     const col = type === 'nue' ? 0xfacc15 : (type === 'toad' ? 0x10b981 : 0x111827);
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.5), new THREE.MeshStandardMaterial({ color: col }));
@@ -624,7 +631,6 @@ function executeAttack(actor, target, move, defenseResult) {
   let dmg = move.dmg;
   let extraText = '';
 
-  // Check Black Flash
   const bfProb = actor.dodgeStreak * 0.10;
   if (bfProb > 0 && Math.random() < bfProb) {
     dmg = Math.round(dmg * 1.6);
@@ -713,7 +719,6 @@ function toggleFullscreen() {
   }
 }
 
-// Voice Recognition Setup (Works on HTTPS Host like GitHub Pages / Netlify)
 let recognition = null;
 let micActive = false;
 
@@ -747,8 +752,8 @@ function toggleMic() {
   recognition.onerror = (e) => {
     micActive = false;
     btn.classList.remove('listening');
-    btn.innerText = "🎤 Mic Blocked";
-    logMsg(`Mic Error (${e.error}): Ensure site is hosted on HTTPS.`);
+    btn.innerText = "🎤 Mic Error";
+    logMsg(`Mic Error (${e.error})`);
   };
 
   recognition.onend = () => {
@@ -763,7 +768,7 @@ function toggleMic() {
     }
     const actor = fighters[turnOrder[currentTurnIdx]];
     if (actor && actor.type === 'human' && battleActive && !qteActive) {
-      const moves = ROSTER[actor.charKey].moves;
+      const moves = ROSTER[actor.movesetKey].moves;
       for (let i = 0; i < moves.length; i++) {
         const keywords = moves[i].name.toLowerCase().split(' ');
         if (keywords.some(w => w.length > 3 && transcript.includes(w))) {
