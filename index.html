@@ -62,7 +62,8 @@
       const [onlineRole, setOnlineRole] = useState("local");
       const [roomCode, setRoomCode] = useState("");
       const [joinCodeInput, setJoinCodeInput] = useState("");
-      const [netStatus, setNetStatus] = useState("Offline / Local");
+            const [netStatus, setNetStatus] = useState("Offline / Local");
+      const [guestReady, setGuestReady] = useState(false);
       const peerRef = useRef(null);
       const connRef = useRef(null);
       const onlineRoleRef = useRef("local");
@@ -139,14 +140,30 @@
       const wireConnection = useCallback((conn, role) => {
         connRef.current = conn;
         conn.on("open", () => {
-          setNetStatus(role === "host" ? "Opponent Connected! Ready to Start" : "Connected to Host! Waiting for Start...");
-          if (role === "guest") conn.send({ type: "GUEST_LOADOUT", cfg: slotConfigsRef.current.p2 });
+          setGuestReady(false);
+          if (role === "host") {
+            setSetupSlotTab("p1");
+            setNetStatus("P2 Connected! Waiting for P2 to Ready Up...");
+            conn.send({ type: "HOST_LOADOUT", cfg: slotConfigsRef.current.p1 });
+          } else {
+            setSetupSlotTab("p2");
+            setNetStatus("Connected! Pick P2 loadout & click Ready Up");
+            conn.send({ type: "GUEST_LOADOUT", cfg: slotConfigsRef.current.p2, ready: false });
+          }
         });
         conn.on("data", (data) => {
           if (!data || typeof data !== "object") return;
-          if (data.type === "GUEST_LOADOUT" && role === "host") {
+          if (data.type === "HOST_LOADOUT" && role === "guest") {
+            setSlotConfigs((prev) => ({ ...prev, p1: { ...data.cfg, controller: "human" } }));
+          } else if (data.type === "GUEST_LOADOUT" && role === "host") {
             setSlotConfigs((prev) => ({ ...prev, p2: { ...data.cfg, controller: "human" } }));
-            setNetStatus("Opponent Loadout Synced!");
+            if (typeof data.ready === "boolean") {
+              setGuestReady(data.ready);
+              setNetStatus(data.ready ? "P2 is READY! You can start the battle" : "P2 is picking loadout...");
+            }
+          } else if (data.type === "GUEST_READY" && role === "host") {
+            setGuestReady(!!data.ready);
+            setNetStatus(data.ready ? "P2 is READY! You can start the battle" : "P2 un-readied");
           } else if (data.type === "START_MATCH") {
             setBattleFormat(data.fmt);
             setSlotConfigs(data.cfgs);
@@ -154,6 +171,11 @@
             setMatchStarted(true);
             setIsPlaying(true);
             actionRef.current?.startMatch(data.fmt, data.cfgs);
+          } else if (data.type === "RETURN_TO_ROSTER") {
+            matchStartedRef.current = false;
+            setMatchStarted(false);
+            setGuestReady(false);
+            setNetStatus(role === "host" ? "Returned to Roster · Waiting for P2 Ready" : "Host returned to Roster · Ready Up when set");
           } else if (data.type === "ACTION") {
             if (data.kind === "m1") actionRef.current?.m1(data.who, data.target, true);
             else if (data.kind === "skill") actionRef.current?.skill(data.who, data.idx, data.target, true);
@@ -164,6 +186,7 @@
         });
         conn.on("close", () => {
           setNetStatus("Opponent Disconnected");
+          setGuestReady(false);
           connRef.current = null;
         });
       }, []);
@@ -172,7 +195,7 @@
         if (!Peer) { setNetStatus("PeerJS blocked in browser"); return; }
         peerRef.current?.destroy();
         const code = Math.random().toString(36).substring(2, 6).toUpperCase();
-        setRoomCode(code); setOnlineRole("host"); setBattleFormat("1v1");
+        setRoomCode(code); setOnlineRole("host"); setBattleFormat("1v1"); setSetupSlotTab("p1"); setGuestReady(false);
         setSlotConfigs((prev) => ({ ...prev, p1: { ...prev.p1, controller: "human" }, p2: { ...prev.p2, controller: "human" } }));
         setNetStatus(`Creating Room ${code}...`);
         const peer = new Peer(`jjs-arena-${code}`);
@@ -186,7 +209,7 @@
         const clean = joinCodeInput.trim().toUpperCase();
         if (!clean || !Peer) return;
         peerRef.current?.destroy();
-        setRoomCode(clean); setOnlineRole("guest"); setBattleFormat("1v1");
+        setRoomCode(clean); setOnlineRole("guest"); setBattleFormat("1v1"); setSetupSlotTab("p2"); setGuestReady(false);
         setSlotConfigs((prev) => ({ ...prev, p1: { ...prev.p1, controller: "human" }, p2: { ...prev.p2, controller: "human" } }));
         setNetStatus(`Connecting to ${clean}...`);
         const peer = new Peer();
@@ -197,7 +220,7 @@
 
       const disconnectOnline = useCallback(() => {
         peerRef.current?.destroy(); peerRef.current = null; connRef.current = null;
-        setOnlineRole("local"); setRoomCode(""); setNetStatus("Offline / Local");
+        setOnlineRole("local"); setRoomCode(""); setGuestReady(false); setNetStatus("Offline / Local");
         setSlotConfigs((prev) => ({ ...prev, p2: { ...prev.p2, controller: "ai" } }));
       }, []);
       const isLocalController = useCallback((slotId) => {
@@ -657,11 +680,12 @@
           }
         };
 
-        const startQteOrExecute = (attacker, defender, skill, onHitExecute) => {
+                const startQteOrExecute = (attacker, defender, skill, onHitExecute) => {
           const defFighter = fighters[defender];
           const canHumanDodge = skill.dodgeable && defFighter.controller === "human" && defFighter.hp > 0 && !defFighter.statuses.some((s) => s.id === "stun");
           if (!canHumanDodge) { onHitExecute("failed"); return; }
 
+          const isLocalDefender = isLocalController(defender);
           const dodgeWidth = 0.10;
           const blockWidth = 0.28;
           const center = 0.26 + Math.random() * 0.48;
@@ -680,14 +704,20 @@
           qteState.resolveMove = onHitExecute;
 
           arenaState.phase = "qte_dodge";
-          arenaState.phaseTimer = 2.45;
-          arenaState.battleBanner = `QTE! Green = DODGE · Amber = BLOCK (-50%) · Red = FULL HIT`;
+          arenaState.phaseTimer = isLocalDefender ? 2.45 : 3.6;
+          arenaState.battleBanner = isLocalDefender
+            ? `QTE! Green = DODGE · Amber = BLOCK (-50%) · Red = FULL HIT`
+            : `Waiting for ${defender.toUpperCase()} to react to ${skill.name}...`;
 
-          setQteHud({
-            active: true, defenderLabel: defender.toUpperCase(), skillName: skill.name, cursor: 0.05,
-            dodgeStart: qteState.dodgeStart, dodgeEnd: qteState.dodgeEnd,
-            blockStart: qteState.blockStart, blockEnd: qteState.blockEnd, result: "pending"
-          });
+          if (isLocalDefender) {
+            setQteHud({
+              active: true, defenderLabel: defender.toUpperCase(), skillName: skill.name, cursor: 0.05,
+              dodgeStart: qteState.dodgeStart, dodgeEnd: qteState.dodgeEnd,
+              blockStart: qteState.blockStart, blockEnd: qteState.blockEnd, result: "pending"
+            });
+          } else {
+            setQteHud((prev) => ({ ...prev, active: false, result: "pending" }));
+          }
         };
 
         const resolveQteOutcome = (outcome) => {
@@ -953,6 +983,7 @@
           applyRemoteQte: (outcome) => resolveQteOutcome(outcome),
           attemptQteDodge: () => {
             if (!qteState.active || qteState.result !== "pending") return;
+            if (!isLocalController(qteState.defender)) return;
             const c = qteState.cursor;
             let outcome = "failed";
             if (c >= qteState.dodgeStart - 0.015 && c <= qteState.dodgeEnd + 0.015) outcome = "dodged";
@@ -1016,7 +1047,12 @@
                 const phaseProgress = (2.45 - arenaState.phaseTimer) * qteState.speed * Math.PI;
                 qteState.cursor = 0.5 - 0.45 * Math.cos(phaseProgress);
                 if (qteCursorRef.current) qteCursorRef.current.style.left = `${qteState.cursor * 100}%`;
-                if (arenaState.phaseTimer <= 0) resolveQteOutcome("failed");
+              if (arenaState.phaseTimer <= 0) {
+               if (onlineRoleRef.current !== "local" && isLocalController(qteState.defender)) {
+                 sendNetPacket({ type: "ACTION", kind: "qte_result", outcome: "failed" });
+               }
+               resolveQteOutcome("failed");
+             }
               } else if (arenaState.phase === "ai_thinking") {
                 arenaState.phaseTimer -= dt;
                 if (arenaState.phaseTimer <= 0) runAiTurn();
@@ -1125,21 +1161,53 @@
         return () => { cancelAnimationFrame(frameId); resizeObserver.disconnect(); renderer.dispose(); };
       }, []);
 
+            const canEditSlot = (slot) => {
+        if (onlineRole === "host") return slot === "p1";
+        if (onlineRole === "guest") return slot === "p2";
+        return true;
+      };
+
       const handleStartMatch = () => {
-        if (onlineRole === "host") sendNetPacket({ type: "START_MATCH", fmt: battleFormat, cfgs: slotConfigs });
+        if (onlineRole === "host") {
+          if (!connRef.current || !guestReady) return;
+          sendNetPacket({ type: "START_MATCH", fmt: battleFormat, cfgs: slotConfigs });
+        }
         matchStartedRef.current = true;
         setMatchStarted(true);
         setIsPlaying(true);
         actionRef.current?.startMatch(battleFormat, slotConfigs);
       };
 
+      const handleReturnToRoster = () => {
+        if (onlineRole === "guest") return;
+        if (onlineRole === "host") {
+          setGuestReady(false);
+          setNetStatus("Returned to Roster · Waiting for P2 Ready");
+          sendNetPacket({ type: "RETURN_TO_ROSTER" });
+        }
+        matchStartedRef.current = false;
+        setMatchStarted(false);
+      };
+
+      const toggleGuestReady = () => {
+        const nextReady = !guestReady;
+        setGuestReady(nextReady);
+        setNetStatus(nextReady ? "Ready! Waiting for Host to start..." : "Not Ready · Customize P2 loadout");
+        sendNetPacket({ type: "GUEST_LOADOUT", cfg: slotConfigs.p2, ready: nextReady });
+      };
+
       const toggleSetupSkillInLoadout = (slot, skillIdx) => {
+        if (!canEditSlot(slot)) return;
         setSlotConfigs((prev) => {
           const curr = prev[slot];
           if (curr.loadout.includes(skillIdx)) return prev;
           const nextLoadout = [curr.loadout[1], curr.loadout[2], skillIdx];
           const updated = { ...prev, [slot]: { ...curr, loadout: nextLoadout } };
-          if (onlineRole === "guest" && slot === "p2") sendNetPacket({ type: "GUEST_LOADOUT", cfg: updated.p2 });
+          if (onlineRole === "host" && slot === "p1") sendNetPacket({ type: "HOST_LOADOUT", cfg: updated.p1 });
+          if (onlineRole === "guest" && slot === "p2") {
+            setGuestReady(false);
+            sendNetPacket({ type: "GUEST_LOADOUT", cfg: updated.p2, ready: false });
+          }
           return updated;
         });
       };
@@ -1154,7 +1222,7 @@
       const currentSetup = slotConfigs[setupSlotTab];
       const currentSetupFighter = FIGHTERS[currentSetup.fighterId];
 
-      return React.createElement("div", { className: "w-screen h-[100dvh] bg-[#1e2025] text-[#e6e8f0] flex flex-col select-none overflow-hidden" },
+            return React.createElement("div", { className: "w-screen h-[100dvh] bg-[#1e2025] text-[#e6e8f0] flex flex-col select-none overflow-hidden" },
         !matchStarted && React.createElement("div", { className: "w-full h-full overflow-y-auto p-3.5 sm:p-5 flex flex-col gap-3.5 max-w-4xl mx-auto" },
           React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b border-[#363840] pb-3" },
             React.createElement("div", { className: "flex items-center gap-2" },
@@ -1198,14 +1266,17 @@
             visibleSetupSlots.map((slot) => {
               const sc = slotConfigs[slot]; const fc = FIGHTERS[sc.fighterId];
               const isSelected = setupSlotTab === slot;
+              const owned = canEditSlot(slot);
               return React.createElement("button", {
                 key: slot,
-                onClick: () => setSetupSlotTab(slot),
-                className: `p-2.5 rounded-xl border text-left flex flex-col gap-1 ${isSelected ? "border-[#abdaff] bg-[#abdaff]/10" : "border-[#363840] bg-[#272930]"}`
+                onClick: () => { if (owned) setSetupSlotTab(slot); },
+                className: `p-2.5 rounded-xl border text-left flex flex-col gap-1 ${isSelected ? "border-[#abdaff] bg-[#abdaff]/10" : "border-[#363840] bg-[#272930]"} ${!owned ? "opacity-65 cursor-not-allowed" : ""}`
               },
                 React.createElement("div", { className: "flex items-center justify-between" },
                   React.createElement("span", { className: "text-xs font-bold uppercase" }, `${slot} · ${slot === "p1" || slot === "p3" ? "Blue" : "Red"}`),
-                  React.createElement("span", { className: "text-[10px] px-2 py-0.5 rounded-full bg-[#363840]" }, sc.controller.toUpperCase())
+                  React.createElement("span", { className: "text-[10px] px-2 py-0.5 rounded-full bg-[#363840]" },
+                    onlineRole !== "local" ? (owned ? "YOU" : (slot === "p2" && guestReady ? "READY ✓" : "LOCKED")) : sc.controller.toUpperCase()
+                  )
                 ),
                 React.createElement("span", { className: "text-xs font-bold text-[#abdaff]" }, fc.label),
                 React.createElement("span", { className: "text-[10px] text-[#adafb8] truncate" }, sc.loadout.map((i) => fc.skills[i]?.name).join(" · "))
@@ -1228,12 +1299,18 @@
             React.createElement("div", { className: "flex flex-col gap-1" },
               React.createElement("span", { className: "text-xs text-[#adafb8]" }, "Select Sorcerer (12 Fighters)"),
               React.createElement("select", {
+                disabled: !canEditSlot(setupSlotTab),
                 value: currentSetup.fighterId,
                 onChange: (e) => {
                   const v = e.target.value;
+                  if (!canEditSlot(setupSlotTab)) return;
                   setSlotConfigs((prev) => {
                     const updated = { ...prev, [setupSlotTab]: { ...prev[setupSlotTab], fighterId: v, loadout: [0, 1, 2] } };
-                    if (onlineRole === "guest" && setupSlotTab === "p2") sendNetPacket({ type: "GUEST_LOADOUT", cfg: updated.p2 });
+                    if (onlineRole === "host" && setupSlotTab === "p1") sendNetPacket({ type: "HOST_LOADOUT", cfg: updated.p1 });
+                    if (onlineRole === "guest" && setupSlotTab === "p2") {
+                      setGuestReady(false);
+                      sendNetPacket({ type: "GUEST_LOADOUT", cfg: updated.p2, ready: false });
+                    }
                     return updated;
                   });
                 },
@@ -1252,6 +1329,7 @@
                 const active = currentSetup.loadout.includes(idx);
                 return React.createElement("button", {
                   key: sk.id,
+                  disabled: !canEditSlot(setupSlotTab),
                   onClick: () => toggleSetupSkillInLoadout(setupSlotTab, idx),
                   className: `p-2.5 rounded-xl border text-left flex flex-col gap-1 ${active ? "border-[#abdaff] bg-[#363840]" : "border-[#363840] bg-[#272930] opacity-70"}`
                 },
@@ -1265,11 +1343,18 @@
             )
           ),
 
-          React.createElement("button", {
-            disabled: onlineRole === "guest",
-            onClick: handleStartMatch,
-            className: "w-full h-11 rounded-full bg-[#abdaff] text-[#202124] font-extrabold text-sm mt-auto"
-          }, onlineRole === "guest" ? "Waiting for Host to Start Battle..." : `Start ${battleFormat.toUpperCase()} Battle`)
+          onlineRole === "guest"
+            ? React.createElement("button", {
+                onClick: toggleGuestReady,
+                className: `w-full h-11 rounded-full font-extrabold text-sm mt-auto ${guestReady ? "bg-emerald-500 text-white" : "bg-[#abdaff] text-[#202124]"}`
+              }, guestReady ? "READY ✓ (Click to Unready)" : "Ready Up for Battle")
+            : React.createElement("button", {
+                disabled: onlineRole === "host" && (!connRef.current || !guestReady),
+                onClick: handleStartMatch,
+                className: "w-full h-11 rounded-full bg-[#abdaff] text-[#202124] font-extrabold text-sm mt-auto"
+              }, onlineRole === "host"
+                  ? (!connRef.current ? "Waiting for P2 to Join Room..." : !guestReady ? "Waiting for P2 to Ready Up..." : "Start 1v1 Online Battle")
+                  : `Start ${battleFormat.toUpperCase()} Battle`)
         ),
 
         React.createElement("div", {
@@ -1292,8 +1377,8 @@
               React.createElement("span", { className: "material-icons !text-sm" }, voiceActive ? "mic" : "mic_off"),
               React.createElement("span", { className: "hidden sm:inline" }, voiceActive ? "Voice On" : "Voice")
             ),
-            React.createElement("button", {
-              onClick: () => { matchStartedRef.current = false; setMatchStarted(false); },
+            onlineRole !== "guest" && React.createElement("button", {
+              onClick: handleReturnToRoster,
               className: "h-8 px-3 rounded-full text-xs font-bold bg-[#2c2e35]/90 border border-[#363840]"
             }, "Roster"),
             React.createElement("button", {
@@ -1344,10 +1429,12 @@
                   );
                 })
               ),
-              React.createElement("div", { className: "grid grid-cols-2 gap-2" },
-                React.createElement("button", { onClick: () => actionRef.current?.reset(), className: "h-9 rounded-full bg-[#abdaff] text-[#202124] text-xs font-bold" }, "Rematch"),
-                React.createElement("button", { onClick: () => { matchStartedRef.current = false; setMatchStarted(false); }, className: "h-9 rounded-full bg-[#363840] text-xs font-bold" }, "Roster")
-              )
+              onlineRole === "guest"
+                ? React.createElement("div", { className: "text-center text-xs text-[#adafb8] py-1" }, "Waiting for Host to return to Roster or Rematch...")
+                : React.createElement("div", { className: "grid grid-cols-2 gap-2" },
+                    React.createElement("button", { onClick: handleStartMatch, className: "h-9 rounded-full bg-[#abdaff] text-[#202124] text-xs font-bold" }, "Rematch"),
+                    React.createElement("button", { onClick: handleReturnToRoster, className: "h-9 rounded-full bg-[#363840] text-xs font-bold" }, "Roster")
+                  )
             )
           ),
 
@@ -1424,5 +1511,6 @@
   </script>
 </body>
 </html>
+
 
 
