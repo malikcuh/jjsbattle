@@ -29,8 +29,8 @@
       color: #e6e8f0;
       font-family: 'Google Sans', system-ui, -apple-system, sans-serif;
     }
-    button:disabled { opacity: 0.42; cursor: not-allowed; }
-    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: #363840; border-radius: 9999px; }
   </style>
 </head>
@@ -43,40 +43,29 @@
     import * as THREE from 'three';
     import { FIGHTERS, ALL_FIGHTER_IDS, STATUS_META } from './fighters.js';
     import {
-      buildFighterRig,
-      applyFighterTheme,
-      buildRikaModel,
-      buildDivineDogModel,
-      buildNueModel,
-      buildToadModel,
-      buildRabbitSwarmModel,
-      buildShutterDoorsModel,
-      buildSoulWyrmModel,
-      buildBloodConstructModel,
-      buildWeaponConstructModel,
+      buildFighterRig, applyFighterTheme, buildRikaModel, buildDivineDogModel,
+      buildNueModel, buildToadModel, buildRabbitSwarmModel, buildShutterDoorsModel,
+      buildSoulWyrmModel, buildBloodConstructModel, buildWeaponConstructModel,
       buildDomainConstructModel
     } from './models.js';
 
-    const h = React.createElement;
-
-    function ArenaApp() {
+    function ArenaWidget() {
       const [matchStarted, setMatchStarted] = useState(false);
       const [battleFormat, setBattleFormat] = useState("1v1");
       const [setupSlotTab, setSetupSlotTab] = useState("p1");
       const [selectedTarget, setSelectedTarget] = useState("p2");
-      const [isFullscreen, setIsFullscreen] = useState(false);
       const [isPlaying, setIsPlaying] = useState(true);
 
-      // Online Peer-to-Peer State
-      const [onlineRole, setOnlineRole] = useState("local"); // "local" | "host" | "guest"
+      // Online Mode (PeerJS P2P Room)
+      const [onlineRole, setOnlineRole] = useState("local");
       const [roomCode, setRoomCode] = useState("");
-      const [joinInput, setJoinInput] = useState("");
-      const [onlineStatus, setOnlineStatus] = useState("Offline (Local / AI Mode)");
+      const [joinCodeInput, setJoinCodeInput] = useState("");
+      const [netStatus, setNetStatus] = useState("Offline / Local");
       const peerRef = useRef(null);
       const connRef = useRef(null);
       const onlineRoleRef = useRef("local");
 
-      // Voice Control State
+      // Voice Control
       const [voiceActive, setVoiceActive] = useState(false);
       const [voiceStatus, setVoiceStatus] = useState("Voice Ready");
       const [voiceSupported, setVoiceSupported] = useState(true);
@@ -88,13 +77,15 @@
       const [slotConfigs, setSlotConfigs] = useState({
         p1: { fighterId: "toji", controller: "human", loadout: [0, 1, 2] },
         p2: { fighterId: "gojo", controller: "ai", loadout: [0, 1, 2] },
-        p3: { fighterId: "kenjaku", controller: "ai", loadout: [0, 1, 2] },
-        p4: { fighterId: "higuruma", controller: "ai", loadout: [0, 1, 3] }
+        p3: { fighterId: "yuji", controller: "ai", loadout: [0, 1, 3] },
+        p4: { fighterId: "megumi", controller: "ai", loadout: [0, 1, 3] }
       });
 
       const [qteHud, setQteHud] = useState({
         active: false, defenderLabel: "P1", skillName: "", cursor: 0.5,
-        dodgeStart: 0.45, dodgeEnd: 0.55, blockStart: 0.36, blockEnd: 0.64, result: "pending"
+        dodgeStart: 0.45, dodgeEnd: 0.55,
+        blockStart: 0.30, blockEnd: 0.70,
+        result: "pending"
       });
 
       const [hud, setHud] = useState(() => {
@@ -108,8 +99,8 @@
           fighters: {
             p1: makeInitSnap("p1", "blue", { fighterId: "toji", controller: "human", loadout: [0, 1, 2] }),
             p2: makeInitSnap("p2", "red", { fighterId: "gojo", controller: "ai", loadout: [0, 1, 2] }),
-            p3: makeInitSnap("p3", "blue", { fighterId: "kenjaku", controller: "ai", loadout: [0, 1, 2] }),
-            p4: makeInitSnap("p4", "red", { fighterId: "higuruma", controller: "ai", loadout: [0, 1, 3] })
+            p3: makeInitSnap("p3", "blue", { fighterId: "yuji", controller: "ai", loadout: [0, 1, 3] }),
+            p4: makeInitSnap("p4", "red", { fighterId: "megumi", controller: "ai", loadout: [0, 1, 3] })
           },
           destroyedCount: 0, turnNumber: 1, activeSlot: "p1", phase: "slot_select",
           winnerTeam: null, battleBanner: "Turn 1 · P1 Choose Move"
@@ -117,7 +108,6 @@
       });
 
       const qteCursorRef = useRef(null);
-      const rootContainerRef = useRef(null);
       const viewportWrapRef = useRef(null);
       const canvasRef = useRef(null);
       const isPlayingRef = useRef(isPlaying);
@@ -138,106 +128,84 @@
       useEffect(() => { voiceActiveRef.current = voiceActive; }, [voiceActive]);
       useEffect(() => { onlineRoleRef.current = onlineRole; }, [onlineRole]);
 
-      // Send Online Network Packet
-      const sendNetPacket = useCallback((packet) => {
+      const sendNetPacket = useCallback((pkt) => {
         if (connRef.current && connRef.current.open) {
-          try { connRef.current.send(packet); } catch {}
+          try { connRef.current.send(pkt); } catch {}
         }
       }, []);
 
-      const setupPeerConnection = useCallback((conn, role) => {
+      const wireConnection = useCallback((conn, role) => {
         connRef.current = conn;
         conn.on("open", () => {
-          setOnlineStatus(role === "host" ? `Guest Connected! Room ${roomCode}` : "Connected to Host!");
-          if (role === "host") {
-            setSlotConfigs((prev) => {
-              const updated = {
-                ...prev,
-                p1: { ...prev.p1, controller: "human" },
-                p2: { ...prev.p2, controller: "human" }
-              };
-              sendNetPacket({ type: "SYNC_SETUP", battleFormat: battleFormatRef.current, slotConfigs: updated });
-              return updated;
-            });
-          }
+          setNetStatus(role === "host" ? "Opponent Connected! Ready to Start" : "Connected to Host! Waiting for Start...");
+          if (role === "guest") conn.send({ type: "GUEST_LOADOUT", cfg: slotConfigsRef.current.p2 });
         });
         conn.on("data", (data) => {
           if (!data || typeof data !== "object") return;
-          if (data.type === "SYNC_SETUP") {
-            setBattleFormat(data.battleFormat);
-            setSlotConfigs(data.slotConfigs);
+          if (data.type === "GUEST_LOADOUT" && role === "host") {
+            setSlotConfigs((prev) => ({ ...prev, p2: { ...data.cfg, controller: "human" } }));
+            setNetStatus("Opponent Loadout Synced!");
           } else if (data.type === "START_MATCH") {
-            setBattleFormat(data.battleFormat);
-            setSlotConfigs(data.slotConfigs);
+            setBattleFormat(data.fmt);
+            setSlotConfigs(data.cfgs);
             matchStartedRef.current = true;
             setMatchStarted(true);
             setIsPlaying(true);
-            actionRef.current?.startMatch(data.battleFormat, data.slotConfigs);
+            actionRef.current?.startMatch(data.fmt, data.cfgs);
           } else if (data.type === "ACTION") {
-            const { kind, who, idx, target } = data;
-            if (kind === "m1") actionRef.current?.m1(who, target, true);
-            else if (kind === "skill") actionRef.current?.skill(who, idx, target, true);
-            else if (kind === "guard") actionRef.current?.guard(who, true);
-            else if (kind === "awaken") actionRef.current?.awaken(who, target, true);
-            else if (kind === "qte") actionRef.current?.attemptQteDodge(true);
-            else if (kind === "reset") actionRef.current?.reset();
+            if (data.kind === "m1") actionRef.current?.m1(data.who, data.target, true);
+            else if (data.kind === "skill") actionRef.current?.skill(data.who, data.idx, data.target, true);
+            else if (data.kind === "guard") actionRef.current?.guard(data.who, true);
+            else if (data.kind === "awaken") actionRef.current?.awaken(data.who, data.target, true);
+            else if (data.kind === "qte_result") actionRef.current?.applyRemoteQte(data.outcome);
           }
         });
         conn.on("close", () => {
-          setOnlineStatus("Opponent Disconnected");
+          setNetStatus("Opponent Disconnected");
           connRef.current = null;
         });
-      }, [roomCode, sendNetPacket]);
-
-      const hostOnlineRoom = useCallback(() => {
-        if (!window.Peer) { setOnlineStatus("PeerJS still loading..."); return; }
-        if (peerRef.current) { try { peerRef.current.destroy(); } catch {} }
-        const code = Math.random().toString(36).substring(2, 6).toUpperCase();
-        setRoomCode(code);
-        setOnlineRole("host");
-        setOnlineStatus(`Creating Room ${code}...`);
-        const peer = new window.Peer(`jjsarena-${code}`);
-        peerRef.current = peer;
-        peer.on("open", () => {
-          setOnlineStatus(`Hosting Room: ${code} · Waiting for P2...`);
-        });
-        peer.on("connection", (conn) => setupPeerConnection(conn, "host"));
-        peer.on("error", (err) => setOnlineStatus(`Host Error: ${err.type || "Retry"}`));
-      }, [setupPeerConnection]);
-
-      const joinOnlineRoom = useCallback(() => {
-        const clean = joinInput.trim().toUpperCase();
-        if (clean.length < 4 || !window.Peer) return;
-        if (peerRef.current) { try { peerRef.current.destroy(); } catch {} }
-        setRoomCode(clean);
-        setOnlineRole("guest");
-        setOnlineStatus(`Connecting to ${clean}...`);
-        const peer = new window.Peer();
-        peerRef.current = peer;
-        peer.on("open", () => {
-          const conn = peer.connect(`jjsarena-${clean}`);
-          setupPeerConnection(conn, "guest");
-        });
-        peer.on("error", (err) => setOnlineStatus(`Join Error: ${err.type || "Room not found"}`));
-      }, [joinInput, setupPeerConnection]);
-
-      const disconnectOnline = useCallback(() => {
-        if (connRef.current) { try { connRef.current.close(); } catch {} connRef.current = null; }
-        if (peerRef.current) { try { peerRef.current.destroy(); } catch {} peerRef.current = null; }
-        setOnlineRole("local");
-        setRoomCode("");
-        setOnlineStatus("Offline (Local / AI Mode)");
       }, []);
 
-      // Helper to check if local user controls a given slot
-      const isLocalControlledSlot = useCallback((slot, fighterSnap) => {
-        if (!fighterSnap || fighterSnap.controller !== "human") return false;
-        if (onlineRoleRef.current === "host") return slot === "p1" || slot === "p3";
-        if (onlineRoleRef.current === "guest") return slot === "p2" || slot === "p4";
+      const hostOnlineRoom = useCallback(() => {
+        if (!window.Peer) { setNetStatus("PeerJS blocked in browser"); return; }
+        peerRef.current?.destroy();
+        const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+        setRoomCode(code); setOnlineRole("host"); setBattleFormat("1v1");
+        setSlotConfigs((prev) => ({ ...prev, p1: { ...prev.p1, controller: "human" }, p2: { ...prev.p2, controller: "human" } }));
+        setNetStatus(`Creating Room ${code}...`);
+        const peer = new window.Peer(`jjs-arena-${code}`);
+        peerRef.current = peer;
+        peer.on("open", () => setNetStatus(`Room ${code} Open · Share code with P2`));
+        peer.on("connection", (conn) => wireConnection(conn, "host"));
+        peer.on("error", (err) => setNetStatus(`Room Error: ${err.type}`));
+      }, [wireConnection]);
+
+      const joinOnlineRoom = useCallback(() => {
+        const clean = joinCodeInput.trim().toUpperCase();
+        if (!clean || !window.Peer) return;
+        peerRef.current?.destroy();
+        setRoomCode(clean); setOnlineRole("guest"); setBattleFormat("1v1");
+        setSlotConfigs((prev) => ({ ...prev, p1: { ...prev.p1, controller: "human" }, p2: { ...prev.p2, controller: "human" } }));
+        setNetStatus(`Connecting to ${clean}...`);
+        const peer = new window.Peer();
+        peerRef.current = peer;
+        peer.on("open", () => wireConnection(peer.connect(`jjs-arena-${clean}`), "guest"));
+        peer.on("error", (err) => setNetStatus(`Join Error: ${err.type}`));
+      }, [joinCodeInput, wireConnection]);
+
+      const disconnectOnline = useCallback(() => {
+        peerRef.current?.destroy(); peerRef.current = null; connRef.current = null;
+        setOnlineRole("local"); setRoomCode(""); setNetStatus("Offline / Local");
+        setSlotConfigs((prev) => ({ ...prev, p2: { ...prev.p2, controller: "ai" } }));
+      }, []);
+      const isLocalController = useCallback((slotId) => {
+        const f = hudRef.current?.fighters?.[slotId];
+        if (!f || f.controller !== "human") return false;
+        if (onlineRoleRef.current === "host") return slotId === "p1";
+        if (onlineRoleRef.current === "guest") return slotId === "p2";
         return true;
       }, []);
 
-      // Voice Commands
       const handleVoiceTranscript = useCallback((rawTranscript) => {
         const text = rawTranscript.toLowerCase().trim();
         if (!text) return;
@@ -252,12 +220,13 @@
         }
         if (!matchStartedRef.current || currentHud.phase !== "slot_select") return;
         const activeWho = currentHud.activeSlot;
+        if (!isLocalController(activeWho)) return;
         const activeFighter = currentHud.fighters?.[activeWho];
-        if (!isLocalControlledSlot(activeWho, activeFighter)) return;
         const cfg = FIGHTERS[activeFighter.fighterId];
         const target = selectedTargetRef.current;
 
-        if (["ultimate", "ult", "domain", "awaken", "purple", "shrine", "jackpot", "chimera", "heavenly", "perfection", "love beam", "amber", "womb", "sentencing"].some((w) => text.includes(w))) {
+        const ultName = cfg.ultimate.name.toLowerCase();
+        if (["ultimate", "ult", "domain", "awaken", "purple", "shrine", "jackpot", "chimera", "heavenly", "perfection", "love beam", "amber", "womb", "sentencing", ultName].some((w) => text.includes(w))) {
           actionRef.current?.awaken(activeWho, target);
           return;
         }
@@ -268,11 +237,8 @@
         for (let i = 0; i < activeFighter.loadout.length; i++) {
           const sk = cfg.skills[activeFighter.loadout[i]];
           if (!sk) continue;
-          const keywords = sk.name.toLowerCase().split(/[\s:]+/).filter((w) => w.length >= 3);
-          const numMatch = (i === 0 && (text.includes("one") || text.includes("1"))) ||
-                           (i === 1 && (text.includes("two") || text.includes("2"))) ||
-                           (i === 2 && (text.includes("three") || text.includes("3")));
-          if (text.includes(sk.name.toLowerCase()) || keywords.some((kw) => text.includes(kw)) || numMatch) {
+          const skName = sk.name.toLowerCase();
+          if (text.includes(skName) || (i === 0 && (text.includes("one") || text.includes("1"))) || (i === 1 && (text.includes("two") || text.includes("2"))) || (i === 2 && (text.includes("three") || text.includes("3")))) {
             actionRef.current?.skill(activeWho, i, target);
             return;
           }
@@ -280,23 +246,22 @@
         if (["melee", "punch", "strike", "hit", "attack", "slash"].some((w) => text.includes(w))) {
           actionRef.current?.m1(activeWho, target);
         }
-      }, [isLocalControlledSlot]);
+      }, [isLocalController]);
 
       useEffect(() => {
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRec) { setVoiceSupported(false); return; }
+        if (!SpeechRec) { setVoiceSupported(false); setVoiceStatus("Speech API unavailable"); return; }
         const rec = new SpeechRec();
-        rec.continuous = true;
-        rec.interimResults = true;
-        rec.lang = "en-US";
-        rec.onstart = () => setVoiceStatus('Listening · Say move name, "Guard", "Domain", or "Dodge"');
+        rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
+        rec.onstart = () => setVoiceStatus('Listening · Say move name, "Guard", "Ultimate", or "Dodge"');
         rec.onresult = (event) => {
           for (let i = event.resultIndex; i < event.results.length; i++) {
             const res = event.results[i];
             if (res.isFinal) handleVoiceTranscript(res[0]?.transcript || "");
+            else if (hudRef.current?.phase === "qte_dodge") handleVoiceTranscript(res[0]?.transcript || "");
           }
         };
-        rec.onerror = () => { voiceActiveRef.current = false; setVoiceActive(false); setVoiceStatus("Voice Paused"); };
+        rec.onerror = () => { voiceActiveRef.current = false; setVoiceActive(false); };
         rec.onend = () => { if (voiceActiveRef.current) { try { rec.start(); } catch {} } };
         recognitionRef.current = rec;
         return () => { voiceActiveRef.current = false; try { rec.stop(); } catch {} };
@@ -314,21 +279,10 @@
         }
       }, []);
 
-      const toggleFullscreen = useCallback(async () => {
-        const next = !isFullscreen;
-        setIsFullscreen(next);
-        try {
-          if (next && rootContainerRef.current?.requestFullscreen) await rootContainerRef.current.requestFullscreen();
-          else if (!next && document.fullscreenElement) await document.exitFullscreen();
-        } catch {}
-      }, [isFullscreen]);
-
       useEffect(() => {
         const active = hud.fighters[hud.activeSlot];
         if (!active) return;
-        const enemySlots = battleFormat === "1v1"
-          ? (active.team === "blue" ? ["p2"] : ["p1"])
-          : (active.team === "blue" ? ["p2", "p4"] : ["p1", "p3"]);
+        const enemySlots = battleFormat === "1v1" ? (active.team === "blue" ? ["p2"] : ["p1"]) : (active.team === "blue" ? ["p2", "p4"] : ["p1", "p3"]);
         const livingEnemies = enemySlots.filter((k) => hud.fighters[k].hp > 0);
         if (livingEnemies.length > 0 && !livingEnemies.includes(selectedTarget)) {
           setSelectedTarget(livingEnemies[0]);
@@ -337,7 +291,7 @@
 
       useEffect(() => {
         const onKeyDown = (e) => {
-          if (e.target instanceof HTMLInputElement || e.repeat) return;
+          if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.repeat) return;
           const k = e.key.toLowerCase();
           if (hud.phase === "qte_dodge") {
             if (k === " " || k === "e" || k === "enter") { e.preventDefault(); actionRef.current?.attemptQteDodge(); }
@@ -345,7 +299,7 @@
           }
           if (!matchStarted || hud.phase !== "slot_select") return;
           const activeWho = hud.activeSlot;
-          if (!isLocalControlledSlot(activeWho, hud.fighters[activeWho])) return;
+          if (!isLocalController(activeWho)) return;
           if (k === "1") actionRef.current?.skill(activeWho, 0, selectedTarget);
           else if (k === "2") actionRef.current?.skill(activeWho, 1, selectedTarget);
           else if (k === "3") actionRef.current?.skill(activeWho, 2, selectedTarget);
@@ -355,40 +309,36 @@
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-      }, [matchStarted, hud.phase, hud.activeSlot, hud.fighters, selectedTarget, isLocalControlledSlot]);
+      }, [matchStarted, hud.phase, hud.activeSlot, selectedTarget, isLocalController]);
 
-      // =========================================================================
-      // THREE.JS 3D ARENA & TURN ENGINE
-      // =========================================================================
       useEffect(() => {
         const canvas = canvasRef.current;
         const viewportWrap = viewportWrapRef.current;
         if (!canvas) return;
-
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0xf1f5f9);
-        scene.fog = new THREE.Fog(0xf1f5f9, 24, 54);
+        scene.background = new THREE.Color(15857145);
+        scene.fog = new THREE.Fog(15857145, 24, 54);
 
         const getViewportSize = () => {
           const rect = (viewportWrap ?? canvas).getBoundingClientRect();
-          const w = Math.max(320, Math.round(rect.width || window.innerWidth || 640));
-          const h = Math.max(240, Math.round(rect.height || window.innerHeight * 0.72));
-          return { w, h };
+          return {
+            w: Math.max(320, Math.round(rect.width || window.innerWidth || 640)),
+            h: Math.max(220, Math.round(rect.height || window.innerHeight * 0.72 || 420))
+          };
         };
-
         const { w: initW, h: initH } = getViewportSize();
-        const camera = new THREE.PerspectiveCamera(44, initW / initH, 0.1, 120);
-        cameraRef.current = camera;
-
+        const camera1 = new THREE.PerspectiveCamera(44, initW / initH, 0.1, 120);
+        cameraRef.current = camera1;
         const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
         rendererRef.current = renderer;
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(initW, initH, false);
         lastSizeRef.current = { w: initW, h: initH };
         renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.LinearToneMapping;
 
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x7c8db5, 1.35));
-        const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.75);
+        scene.add(new THREE.HemisphereLight(16777215, 8164267, 1.35));
+        const keyLight = new THREE.DirectionalLight(16776171, 1.75);
         keyLight.position.set(10, 18, 12);
         scene.add(keyLight);
 
@@ -396,14 +346,14 @@
         const arenaRadius = 16;
         const ground = new THREE.Mesh(
           new THREE.CylinderGeometry(arenaRadius, arenaRadius + 0.5, 1.2, 64),
-          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.95 })
+          new THREE.MeshStandardMaterial({ color: 14870768, roughness: 0.95, metalness: 0 })
         );
         ground.position.y = -0.6;
         scene.add(ground);
 
         const arenaRim = new THREE.Mesh(
           new THREE.TorusGeometry(arenaRadius - 0.15, 0.22, 12, 64),
-          new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 })
+          new THREE.MeshStandardMaterial({ color: 6583435, roughness: 0.9, metalness: 0 })
         );
         arenaRim.rotation.x = Math.PI / 2;
         arenaRim.position.y = 0.12;
@@ -411,19 +361,19 @@
 
         const innerTatami = new THREE.Mesh(
           new THREE.RingGeometry(0.1, 9.8, 48),
-          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.95, side: THREE.DoubleSide })
+          new THREE.MeshStandardMaterial({ color: 13358561, roughness: 0.95, metalness: 0, side: THREE.DoubleSide })
         );
         innerTatami.rotation.x = -Math.PI / 2;
         innerTatami.position.y = 0.01;
         scene.add(innerTatami);
 
-        const gridHelper = new THREE.GridHelper(26, 26, 0x94a3b8, 0xcbd5e1);
+        const gridHelper = new THREE.GridHelper(26, 26, 9741240, 13358561);
         gridHelper.position.y = 0.015;
         scene.add(gridHelper);
 
         const targetMarker = new THREE.Mesh(
           new THREE.RingGeometry(0.85, 1.12, 32),
-          new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+          new THREE.MeshBasicMaterial({ color: 16007006, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
         );
         targetMarker.rotation.x = -Math.PI / 2;
         targetMarker.position.y = 0.035;
@@ -431,34 +381,33 @@
 
         const propGroup = new THREE.Group();
         scene.add(propGroup);
-        const props = [];
-        const debris = [];
-        const vfxList = [];
+        const props = [], debris = [], vfxList = [];
 
         const spawnArenaProps = () => {
           while (propGroup.children.length > 0) propGroup.remove(propGroup.children[0]);
           props.length = 0;
           const specs = [
-            { x: -9, z: -8, w: 3.4, h: 4.4, d: 3.2, color: 0x94a3b8, isBuilding: true },
-            { x: 9, z: -8, w: 3.6, h: 4.8, d: 3.2, color: 0x94a3b8, isBuilding: true },
-            { x: -9.8, z: 6.2, w: 3.2, h: 3.8, d: 3, color: 0x94a3b8, isBuilding: true },
-            { x: 9.8, z: 6.2, w: 3.2, h: 4, d: 3, color: 0x94a3b8, isBuilding: true },
-            { x: -4.8, z: -4.6, w: 1.1, h: 1.8, d: 1.1, color: 0x38bdf8, isBuilding: false },
-            { x: 4.8, z: -4.4, w: 1.2, h: 1.4, d: 1.2, color: 0xd97706, isBuilding: false },
-            { x: -4.5, z: 4.8, w: 1.3, h: 1.3, d: 1.3, color: 0xd97706, isBuilding: false },
-            { x: 4.5, z: 4.6, w: 1.1, h: 1.9, d: 1, color: 0xf43f5e, isBuilding: false }
+            { x: -9, z: -8, w: 3.4, h: 4.4, d: 3.2, color: 9741240, isBuilding: true },
+            { x: 9, z: -8, w: 3.6, h: 4.8, d: 3.2, color: 9741240, isBuilding: true },
+            { x: -9.8, z: 6.2, w: 3.2, h: 3.8, d: 3, color: 9741240, isBuilding: true },
+            { x: 9.8, z: 6.2, w: 3.2, h: 4, d: 3, color: 9741240, isBuilding: true },
+            { x: -4.8, z: -4.6, w: 1.1, h: 1.8, d: 1.1, color: 3718648, isBuilding: false },
+            { x: 4.8, z: -4.4, w: 1.2, h: 1.4, d: 1.2, color: 14251782, isBuilding: false },
+            { x: -4.5, z: 4.8, w: 1.3, h: 1.3, d: 1.3, color: 14251782, isBuilding: false },
+            { x: 4.5, z: 4.6, w: 1.1, h: 1.9, d: 1, color: 16007006, isBuilding: false },
+            { x: 0, z: -8.2, w: 2.2, h: 2.4, d: 1.4, color: 6583435, isBuilding: false }
           ];
           specs.forEach((s, idx) => {
             const mesh = new THREE.Mesh(
               new THREE.BoxGeometry(s.w, s.h, s.d),
-              new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.9 })
+              new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.9, metalness: 0 })
             );
             mesh.position.set(s.x, s.h / 2, s.z);
             propGroup.add(mesh);
             if (s.isBuilding) {
               const roof = new THREE.Mesh(
                 new THREE.BoxGeometry(s.w + 0.45, 0.32, s.d + 0.45),
-                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
+                new THREE.MeshStandardMaterial({ color: 3359061, roughness: 0.9, metalness: 0 })
               );
               roof.position.y = s.h / 2 + 0.16;
               mesh.add(roof);
@@ -478,10 +427,9 @@
         const createFighterState = (id, team, setup, x, z, rotY) => ({
           id, team, controller: setup.controller, fighterId: setup.fighterId, loadout: [...setup.loadout],
           homeX: x, homeZ: z, x, z, y: 0, vy: 0, rotY, vx: 0, vz: 0,
-          hp: 100, cursedEnergy: 60, maxCursedEnergy: 100, awakening: 40, awakened: false,
-          awakenedTurns: 0, jackpotActive: false, combo: 0, blocking: false, guardTurns: 0,
-          stun: 0, attackAnim: 0, dodgeAnim: 0, cooldowns: [0, 0, 0], statuses: [],
-          lastAction: "Ready", kills: 0, damageDealt: 0, dodgeStreak: 0, blackFlashCount: 0
+          hp: 100, cursedEnergy: 60, maxCursedEnergy: 100, awakening: 40, awakened: false, awakenedTurns: 0,
+          jackpotActive: false, combo: 0, blocking: false, guardTurns: 0, stun: 0, attackAnim: 0, dodgeAnim: 0,
+          cooldowns: [0, 0, 0], statuses: [], lastAction: "Ready", kills: 0, damageDealt: 0, dodgeStreak: 0, blackFlashCount: 0
         });
 
         const fighters = {
@@ -491,24 +439,20 @@
           p4: createFighterState("p4", "red", slotConfigsRef.current.p4, 3.8, 2.3, -Math.PI / 2)
         };
 
-        // 3-ZONE QTE STATE: Center = Dodge, Side Wings = Block (-50% DMG), Outer = Full Hit
         const qteState = {
-          active: false, attacker: "p2", defender: "p1", skillName: "", speed: 1.55,
-          dodgeStart: 0.45, dodgeEnd: 0.55, blockStart: 0.36, blockEnd: 0.64,
-          cursor: 0.05, result: "pending", resolveMove: () => {}
+          active: false, attacker: "p2", defender: "p1", skillName: "", speed: 1.65,
+          dodgeStart: 0.45, dodgeEnd: 0.55, blockStart: 0.30, blockEnd: 0.70,
+          cursor: 0.5, result: "pending", resolveMove: () => {}
         };
-
         const arenaState = {
           shake: 0, destroyedCount: 0, turnNumber: 1, activeSlot: "p1",
           phase: "slot_select", phaseTimer: 0, winnerTeam: null, battleBanner: "Turn 1 · P1 Choose Move"
         };
 
-        const getActiveSlots = () => (battleFormatRef.current === "1v1" ? ["p1", "p2"] : ["p1", "p2", "p3", "p4"]);
-
+        const getActiveSlots = () => battleFormatRef.current === "1v1" ? ["p1", "p2"] : ["p1", "p2", "p3", "p4"];
         const syncRigTransforms = () => {
           ["p1", "p2", "p3", "p4"].forEach((k) => {
-            const f = fighters[k];
-            const rig = rigs[k];
+            const f = fighters[k]; const rig = rigs[k];
             rig.root.visible = getActiveSlots().includes(k) && f.hp > 0;
             f.y = Math.max(GROUND_Y, Number.isFinite(f.y) ? f.y : GROUND_Y);
             rig.root.position.set(f.x, f.y, f.z);
@@ -519,18 +463,14 @@
         const applyStatus = (target, id, turns, potency, chance = 1) => {
           if (Math.random() > chance) return;
           const existing = target.statuses.find((s) => s.id === id);
-          if (existing) {
-            existing.turns = Math.max(existing.turns, turns);
-            existing.potency = Math.max(existing.potency, potency);
-          } else {
-            target.statuses.push({ id, label: STATUS_META[id].label, turns, potency });
-          }
+          if (existing) { existing.turns = Math.max(existing.turns, turns); existing.potency = Math.max(existing.potency, potency); }
+          else target.statuses.push({ id, label: STATUS_META[id].label, turns, potency });
         };
 
         const spawnParticles = (x, y, z, color, count, speed = 8) => {
           for (let i = 0; i < count; i++) {
             const m = new THREE.Mesh(
-              new THREE.OctahedronGeometry(0.14 + Math.random() * 0.2, 0),
+              new THREE.OctahedronGeometry(0.14 + Math.random() * 0.22, 0),
               new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 })
             );
             m.position.set(x + (Math.random() - 0.5) * 0.9, Math.max(0.25, y + (Math.random() - 0.3) * 1.1), z + (Math.random() - 0.5) * 0.9);
@@ -555,7 +495,7 @@
         const spawnBeam = (from, to, color, thickness = 0.32, duration = 0.55) => {
           const dist = Math.max(0.5, Math.hypot(to.x - from.x, to.z - from.z));
           const group = new THREE.Group();
-          const core = new THREE.Mesh(new THREE.CylinderGeometry(thickness * 0.55, thickness * 0.55, dist, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96 }));
+          const core = new THREE.Mesh(new THREE.CylinderGeometry(thickness * 0.55, thickness * 0.55, dist, 16), new THREE.MeshBasicMaterial({ color: 16777215, transparent: true, opacity: 0.96 }));
           core.rotation.x = Math.PI / 2;
           const outer = new THREE.Mesh(new THREE.CylinderGeometry(thickness * 1.25, thickness * 1.25, dist, 16), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.65 }));
           outer.rotation.x = Math.PI / 2;
@@ -567,18 +507,19 @@
         };
 
         const damagePropsInRadius = (attacker, cx, cz, radius2, dmg) => {
+          let brokeAny = false;
           for (const p of props) {
             if (p.broken) continue;
             if (Math.hypot(p.x - cx, p.z - cz) <= radius2 + Math.max(p.w, p.d) * 0.55) {
               p.hp -= dmg;
+              arenaState.shake = Math.max(arenaState.shake, 0.22);
               if (p.hp <= 0) {
-                p.broken = true;
-                p.mesh.visible = false;
-                arenaState.destroyedCount += 1;
+                p.broken = true; p.mesh.visible = false; arenaState.destroyedCount += 1; brokeAny = true;
                 spawnParticles(p.x, p.y, p.z, p.mesh.material.color.getHex(), p.isBuilding ? 14 : 7, 10);
-              }
+              } else p.mesh.material.color.multiplyScalar(0.84);
             }
           }
+          if (brokeAny) attacker.awakening = Math.min(100, attacker.awakening + 10);
         };
 
         const checkTeamVictory = () => {
@@ -598,8 +539,7 @@
           if (defender.hp <= 0) return;
           const debuff = defender.statuses.find((s) => s.id === "domain_debuff");
           const debuffMult = debuff ? 1 + debuff.potency / 100 : 1;
-          const bypassGuard = (attacker.fighterId === "toji" && label.includes("Inverted Spear")) ||
-                              (attacker.fighterId === "higuruma" && label.includes("Executioner"));
+          const bypassGuard = (attacker.fighterId === "toji" && label.includes("Inverted Spear")) || (attacker.fighterId === "higuruma" && label.includes("Executioner"));
           const blocked = defender.blocking && dmg < 45 && !bypassGuard;
           const blackFlashChance = Math.min(0.95, 0.05 + attacker.dodgeStreak * 0.1);
           const isBlackFlash = !blocked && dmg > 0 && Math.random() < blackFlashChance;
@@ -608,50 +548,47 @@
 
           defender.hp = Math.max(0, defender.hp - finalDmg);
           attacker.damageDealt += finalDmg;
+          attacker.awakening = Math.min(100, attacker.awakening + (blocked ? 8 : isBlackFlash ? 32 : 20));
 
           if (isBlackFlash) {
-            attacker.blackFlashCount += 1;
-            attacker.dodgeStreak = 0;
-            attacker.cursedEnergy = Math.min(attacker.maxCursedEnergy, attacker.cursedEnergy + 50);
+            attacker.blackFlashCount += 1; attacker.dodgeStreak = 0;
+            attacker.cursedEnergy = Math.min(attacker.maxCursedEnergy, attacker.cursedEnergy + Math.round(attacker.maxCursedEnergy * 0.5));
             attacker.hp = Math.min(100, attacker.hp + 18);
             attacker.lastAction = `BLACK FLASH! ${label} (-${finalDmg} HP)`;
-            arenaState.battleBanner = `⚡ BLACK FLASH! ${attacker.id.toUpperCase()} hits -${finalDmg} HP (+50% CE & +18 RCT)!`;
-            spawnSlashArcs(defender.x, 1.35, defender.z, 0x090d16, 4);
-            spawnSlashArcs(defender.x, 1.35, defender.z, 0xdc2626, 4);
-            spawnParticles(defender.x, 1.35, defender.z, 0xdc2626, 22, 13);
+            arenaState.battleBanner = `⚡ BLACK FLASH! ${attacker.id.toUpperCase()} hits -${finalDmg} HP, +50% CE & +18 RCT!`;
+            spawnSlashArcs(defender.x, 1.35, defender.z, 593174, 4);
+            spawnSlashArcs(defender.x, 1.35, defender.z, 14427686, 4);
+            spawnParticles(defender.x, 1.35, defender.z, 14427686, 22, 13);
           } else {
-            attacker.lastAction = blocked ? `${label} (Blocked -${finalDmg})` : `${label} (-${finalDmg} HP)`;
+            attacker.lastAction = blocked ? `${label} (Guarded -${finalDmg})` : `${label} (-${finalDmg} HP)`;
             arenaState.battleBanner = `${attacker.id.toUpperCase()} → ${defender.id.toUpperCase()}: ${attacker.lastAction}`;
           }
 
           if (!blocked && statusApply) applyStatus(defender, statusApply.id, statusApply.turns, statusApply.potency, statusApply.chance ?? 1);
-
-          defender.vx += Math.sin(attacker.rotY) * (blocked ? knockback * 0.35 : knockback);
-          defender.vz += Math.cos(attacker.rotY) * (blocked ? knockback * 0.35 : knockback);
-          if (!blocked) defender.vy = Math.max(defender.vy, knockback > 9 ? 5.2 : 2.4);
+          const dirX = Math.sin(attacker.rotY), dirZ = Math.cos(attacker.rotY);
+          defender.vx += dirX * (blocked ? knockback * 0.35 : knockback);
+          defender.vz += dirZ * (blocked ? knockback * 0.35 : knockback);
+          if (!blocked) { defender.vy = Math.max(defender.vy, knockback > 9 ? 5.2 : 2.4); defender.stun = 0.5; }
           arenaState.shake = Math.max(arenaState.shake, blocked ? 0.16 : 0.36);
 
           spawnSlashArcs(defender.x, 1.3, defender.z, color, blocked ? 1 : 3);
           spawnParticles(defender.x, 1.3, defender.z, color, blocked ? 6 : 14, 9);
-
           if (defender.hp <= 0) {
-            attacker.kills += 1;
-            defender.blocking = false;
-            defender.statuses = [];
+            attacker.kills += 1; defender.blocking = false; defender.guardTurns = 0; defender.statuses = [];
+            spawnParticles(defender.x, 1.2, defender.z, color, 22, 12);
             checkTeamVictory();
           }
         };
 
         const faceTarget = (who, target) => {
-          const me = fighters[who]; const opp = fighters[target];
+          const me = fighters[who], opp = fighters[target];
           if (!me || !opp) return;
-          if (Math.hypot(opp.x - me.x, opp.z - me.z) > 0.05) me.rotY = Math.atan2(opp.x - me.x, opp.z - me.z);
+          const dx = opp.x - me.x, dz = opp.z - me.z;
+          if (Math.hypot(dx, dz) > 0.05) me.rotY = Math.atan2(dx, dz);
         };
 
-        const beginTurnResolution = (who, duration = 1.0) => {
-          arenaState.activeSlot = who;
-          arenaState.phase = "animating";
-          arenaState.phaseTimer = duration;
+        const beginTurnResolution = (who, duration = 1.05) => {
+          arenaState.activeSlot = who; arenaState.phase = "animating"; arenaState.phaseTimer = duration;
         };
 
         const getLivingEnemies = (who) => getActiveSlots().filter((k) => fighters[k].team !== fighters[who].team && fighters[k].hp > 0);
@@ -660,54 +597,39 @@
           if (checkTeamVictory()) return;
           const slots = getActiveSlots();
           const currIdx = slots.indexOf(arenaState.activeSlot);
-          let nextSlot = slots[0];
-          let wrapped = false;
+          let nextSlot = slots[0], wrapped = false;
           for (let step = 1; step <= slots.length; step++) {
             const idx = (currIdx + step) % slots.length;
             if (idx <= currIdx) wrapped = true;
             if (fighters[slots[idx]].hp > 0) { nextSlot = slots[idx]; break; }
           }
           if (wrapped) arenaState.turnNumber += 1;
-
           const nextFighter = fighters[nextSlot];
           for (let i = 0; i < 3; i++) nextFighter.cooldowns[i] = Math.max(0, nextFighter.cooldowns[i] - 1);
-
-          if (nextFighter.jackpotActive) {
-            nextFighter.cursedEnergy = nextFighter.maxCursedEnergy;
-            nextFighter.hp = Math.min(100, nextFighter.hp + 14);
-          } else {
-            nextFighter.cursedEnergy = Math.min(nextFighter.maxCursedEnergy, nextFighter.cursedEnergy + 12);
-          }
-
-          if (nextFighter.guardTurns > 0) {
-            nextFighter.guardTurns -= 1;
-            if (nextFighter.guardTurns === 0) nextFighter.blocking = false;
-          }
-
+          if (nextFighter.jackpotActive) { nextFighter.cursedEnergy = nextFighter.maxCursedEnergy; nextFighter.hp = Math.min(100, nextFighter.hp + 14); }
+          else nextFighter.cursedEnergy = Math.min(nextFighter.maxCursedEnergy, nextFighter.cursedEnergy + 12);
+          if (nextFighter.guardTurns > 0) { nextFighter.guardTurns -= 1; if (nextFighter.guardTurns === 0) nextFighter.blocking = false; }
           if (nextFighter.awakened && nextFighter.awakenedTurns > 0) {
             nextFighter.awakenedTurns -= 1;
             if (nextFighter.awakenedTurns <= 0) {
-              nextFighter.awakened = false;
-              nextFighter.jackpotActive = false;
+              nextFighter.awakened = false; nextFighter.jackpotActive = false;
               nextFighter.statuses = nextFighter.statuses.filter((s) => s.id !== "jackpot");
               applyFighterTheme(rigs[nextSlot], FIGHTERS[nextFighter.fighterId], false);
             }
           }
 
-          let dotTotal = 0;
-          let stunned = false;
-          const rem = [];
+          let dotTotal = 0, stunnedThisTurn = false;
+          const remainingStatuses = [];
           for (const st of nextFighter.statuses) {
             if (["bleed", "burn", "shock"].includes(st.id)) {
               dotTotal += st.potency;
               spawnParticles(nextFighter.x, 1.4, nextFighter.z, STATUS_META[st.id].colorHex, 8, 6);
             }
-            if (st.id === "stun") stunned = true;
+            if (st.id === "stun") stunnedThisTurn = true;
             st.turns -= 1;
-            if (st.turns > 0) rem.push(st);
+            if (st.turns > 0) remainingStatuses.push(st);
           }
-          nextFighter.statuses = rem;
-
+          nextFighter.statuses = remainingStatuses;
           if (dotTotal > 0) {
             nextFighter.hp = Math.max(0, nextFighter.hp - dotTotal);
             if (nextFighter.hp <= 0) {
@@ -718,16 +640,14 @@
           }
 
           arenaState.activeSlot = nextSlot;
-          if (stunned) {
+          if (stunnedThisTurn) {
             nextFighter.lastAction = "Stunned! Turn Skipped";
             arenaState.battleBanner = `Turn ${arenaState.turnNumber} · ${nextSlot.toUpperCase()} is STUNNED!`;
-            beginTurnResolution(nextSlot, 0.85);
+            beginTurnResolution(nextSlot, 0.9);
             return;
           }
-
           if (nextFighter.controller === "ai") {
-            arenaState.phase = "ai_thinking";
-            arenaState.phaseTimer = 0.65;
+            arenaState.phase = "ai_thinking"; arenaState.phaseTimer = 0.65;
             arenaState.battleBanner = `Turn ${arenaState.turnNumber} · ${nextSlot.toUpperCase()} (AI) Thinking...`;
           } else {
             arenaState.phase = "slot_select";
@@ -735,32 +655,31 @@
           }
         };
 
-        // 3-ZONE QTE BAR SETUP: Center Dodge (~10%), Wider Side Block (~28% total), Outer Direct Hit (~62%)
         const startQteOrExecute = (attacker, defender, skill, onHitExecute) => {
           const defFighter = fighters[defender];
           const canHumanDodge = skill.dodgeable && defFighter.controller === "human" && defFighter.hp > 0 && !defFighter.statuses.some((s) => s.id === "stun");
           if (!canHumanDodge) { onHitExecute("failed"); return; }
 
           const dodgeWidth = 0.10;
-          const blockWidth = 0.28; // Wider than Dodge, but NOT the whole bar!
-          const center = 0.28 + Math.random() * 0.44;
+          const blockWidth = 0.28;
+          const center = 0.26 + Math.random() * 0.48;
 
           qteState.active = true;
           qteState.attacker = attacker;
           qteState.defender = defender;
           qteState.skillName = skill.name;
           qteState.speed = Math.min(1.45, skill.qteSpeed ?? 1.25);
-          qteState.dodgeStart = center - dodgeWidth * 0.5;
-          qteState.dodgeEnd = center + dodgeWidth * 0.5;
-          qteState.blockStart = Math.max(0.06, center - blockWidth * 0.5);
-          qteState.blockEnd = Math.min(0.94, center + blockWidth * 0.5);
+          qteState.dodgeStart = Math.max(0.14, center - dodgeWidth * 0.5);
+          qteState.dodgeEnd = Math.min(0.86, center + dodgeWidth * 0.5);
+          qteState.blockStart = Math.max(0.05, center - blockWidth * 0.5);
+          qteState.blockEnd = Math.min(0.95, center + blockWidth * 0.5);
           qteState.cursor = 0.05;
           qteState.result = "pending";
           qteState.resolveMove = onHitExecute;
 
           arenaState.phase = "qte_dodge";
           arenaState.phaseTimer = 2.45;
-          arenaState.battleBanner = `QTE! Green = DODGE · Yellow = BLOCK (-50%) · Outer = FULL HIT!`;
+          arenaState.battleBanner = `QTE! Green = DODGE · Amber = BLOCK (-50%) · Red = FULL HIT`;
 
           setQteHud({
             active: true, defenderLabel: defender.toUpperCase(), skillName: skill.name, cursor: 0.05,
@@ -782,30 +701,27 @@
             def.vz += (def.z >= 0 ? 1 : -1) * 7.5;
             def.dodgeStreak += 1;
             const bfOdds = Math.min(95, 5 + def.dodgeStreak * 10);
-            def.lastAction = `Dodged ${qteState.skillName}! (${bfOdds}% BF)`;
+            def.awakening = Math.min(100, def.awakening + 15);
+            def.lastAction = `Dodged ${qteState.skillName}! (${bfOdds}% Black Flash)`;
             atk.lastAction = `${qteState.skillName} (Dodged!)`;
             arenaState.battleBanner = `PERFECT DODGE! ${qteState.defender.toUpperCase()} streak x${def.dodgeStreak} (${bfOdds}% Black Flash)!`;
-            spawnParticles(def.x, 1.3, def.z, 0x22c55e, 14, 9);
+            spawnParticles(def.x, 1.3, def.z, 2278750, 14, 9);
             beginTurnResolution(qteState.attacker, 0.85);
           } else if (outcome === "blocked") {
             def.dodgeStreak = 0;
             def.blocking = true;
             def.guardTurns = Math.max(def.guardTurns, 1);
             def.lastAction = `Blocked ${qteState.skillName} (-50% DMG)`;
-            spawnParticles(def.x, 1.3, def.z, 0x38bdf8, 12, 7);
+            spawnParticles(def.x, 1.3, def.z, 3718648, 12, 7);
             qteState.resolveMove("blocked");
           } else {
             def.dodgeStreak = 0;
-            def.lastAction = `Missed QTE! Took Full Hit`;
+            def.blocking = false;
+            def.lastAction = `Missed QTE! Direct Hit`;
             qteState.resolveMove("failed");
           }
         };
-
-        const canActNow = (who, fromNet = false) => {
-          if (arenaState.phase !== "slot_select" || arenaState.activeSlot !== who) return false;
-          if (fromNet) return true;
-          return isLocalControlledSlot(who, fighters[who]) && fighters[who].hp > 0;
-        };
+        const canActNow = (who) => arenaState.phase === "slot_select" && arenaState.activeSlot === who && fighters[who].hp > 0;
 
         const triggerM1 = (who, target, bypass = false) => {
           if (!bypass && !canActNow(who)) return;
@@ -815,17 +731,16 @@
           const resolvedTarget = enemies.includes(target) ? target : enemies[0];
           const me = fighters[who]; const opp = fighters[resolvedTarget];
           faceTarget(who, resolvedTarget);
-          me.combo = (me.combo % 4) + 1;
-          me.attackAnim = 0.55;
+          me.combo = (me.combo % 4) + 1; me.attackAnim = 0.55;
           me.cursedEnergy = Math.min(me.maxCursedEnergy, me.cursedEnergy + 22);
-          const dx = opp.x - me.x; const dz = opp.z - me.z;
-          const dist = Math.hypot(dx, dz) || 1;
-          me.vx += (dx / dist) * Math.max(0, dist - 1.55) * 4.4;
-          me.vz += (dz / dist) * Math.max(0, dist - 1.55) * 4.4;
+          const dx = opp.x - me.x, dz = opp.z - me.z, dist = Math.hypot(dx, dz) || 1;
+          const lungeDist = Math.max(0, dist - 1.55);
+          me.vx += (dx / dist) * lungeDist * 4.4; me.vz += (dz / dist) * lungeDist * 4.4;
           const cfg = FIGHTERS[me.fighterId];
           damagePropsInRadius(me, opp.x, opp.z, 1.8, 10);
-          applyHit(me, opp, Math.round((me.combo === 4 ? 19 : 14) * (me.awakened ? 1.25 : 1)), me.combo === 4 ? 11 : 5.5, `Melee x${me.combo}`, cfg.accentColor);
-          if (arenaState.phase !== "match_over") beginTurnResolution(who, 0.9);
+          const isFinisher = me.combo === 4;
+          applyHit(me, opp, Math.round((isFinisher ? 19 : 14) * (me.awakened ? 1.25 : 1)), isFinisher ? 11 : 5.5, `Melee x${me.combo} (+22 ${cfg.resourceLabel})`, cfg.accentColor);
+          if (arenaState.phase !== "match_over") beginTurnResolution(who, 0.95);
         };
 
         const triggerSkill = (who, loadoutIdx, target, bypass = false) => {
@@ -844,81 +759,71 @@
           faceTarget(who, resolvedTarget);
           me.cursedEnergy = me.jackpotActive ? me.maxCursedEnergy : Math.max(0, me.cursedEnergy - effectiveCost);
           me.cooldowns[loadoutIdx] = skill.cooldown;
-          me.attackAnim = 0.68;
-          me.lastAction = skill.name;
+          me.attackAnim = 0.68; me.lastAction = skill.name;
           arenaState.battleBanner = `${who.toUpperCase()} uses ${skill.name}!`;
 
           const executeSkillPayload = (qteOutcome) => {
-            const dirX = Math.sin(me.rotY); const dirZ = Math.cos(me.rotY);
-            const mult = (me.awakened ? 1.3 : 1) * (qteOutcome === "blocked" ? 0.5 : 1);
-            const dmgVal = Math.round(skill.damage * mult);
-
+            const dirX = Math.sin(me.rotY), dirZ = Math.cos(me.rotY);
+            const dmgVal = Math.round(skill.damage * (me.awakened ? 1.3 : 1) * (qteOutcome === "blocked" ? 0.5 : 1));
             if (skill.id === "rika_slam") {
               const rika = buildRikaModel(false);
-              rika.root.position.set(opp.x - dirX * 1.1, 3.2, opp.z - dirZ * 1.1);
-              rika.root.rotation.y = me.rotY;
+              rika.root.position.set(opp.x - dirX * 1.1, 3.2, opp.z - dirZ * 1.1); rika.root.rotation.y = me.rotY;
               scene.add(rika.root);
               vfxList.push({ mesh: rika.root, vx: dirX * 1.5, vy: -4.2, vz: dirZ * 1.5, scaleSpeed: 0.15, life: 0.78, maxLife: 0.78, owner: who, target: resolvedTarget, damage: dmgVal, radius: 3.1, hitApplied: false, statusApply: skill.statusApply, animKind: "rika_slam", parts: rika.parts });
             } else if (skill.id === "totality") {
               const dog = buildDivineDogModel();
-              dog.root.position.set(me.x + dirX * 1.2, 0.05, me.z + dirZ * 1.2);
-              dog.root.rotation.y = me.rotY;
+              dog.root.position.set(me.x + dirX * 1.2, 0.05, me.z + dirZ * 1.2); dog.root.rotation.y = me.rotY;
               scene.add(dog.root);
               vfxList.push({ mesh: dog.root, vx: dirX * 13.5, vy: 0, vz: dirZ * 13.5, scaleSpeed: 0.1, life: 0.65, maxLife: 0.65, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.6, hitApplied: false, statusApply: skill.statusApply, animKind: "divine_dog", parts: dog.parts });
             } else if (skill.id === "nue") {
               const nue = buildNueModel();
-              nue.root.position.set(me.x + dirX * 1.3, 3.4, me.z + dirZ * 1.3);
-              nue.root.rotation.y = me.rotY;
+              nue.root.position.set(me.x + dirX * 1.3, 3.4, me.z + dirZ * 1.3); nue.root.rotation.y = me.rotY;
               scene.add(nue.root);
               vfxList.push({ mesh: nue.root, vx: dirX * 13.5, vy: -3.8, vz: dirZ * 13.5, scaleSpeed: 0.12, life: 0.66, maxLife: 0.66, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.7, hitApplied: false, statusApply: skill.statusApply, animKind: "nue", parts: nue.parts });
             } else if (skill.id === "toad") {
               const toad = buildToadModel();
-              toad.root.position.set(me.x + dirX * 1.4, 0.05, me.z + dirZ * 1.4);
-              toad.root.rotation.y = me.rotY;
+              toad.root.position.set(me.x + dirX * 1.4, 0.05, me.z + dirZ * 1.4); toad.root.rotation.y = me.rotY;
               scene.add(toad.root);
               vfxList.push({ mesh: toad.root, vx: dirX * 10.5, vy: 0, vz: dirZ * 10.5, scaleSpeed: 0.15, life: 0.68, maxLife: 0.68, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.7, hitApplied: false, pullTarget: true, statusApply: skill.statusApply, animKind: "toad", parts: toad.parts });
             } else if (skill.id === "rabbits" || skill.id === "curse_swarm") {
               const swarm = buildRabbitSwarmModel();
-              swarm.root.position.set(me.x + dirX * 1.4, 0.05, me.z + dirZ * 1.4);
-              swarm.root.rotation.y = me.rotY;
+              swarm.root.position.set(me.x + dirX * 1.4, 0.05, me.z + dirZ * 1.4); swarm.root.rotation.y = me.rotY;
               scene.add(swarm.root);
               vfxList.push({ mesh: swarm.root, vx: dirX * 11.2, vy: 0, vz: dirZ * 11.2, scaleSpeed: 0.2, life: 0.72, maxLife: 0.72, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.8, hitApplied: false, statusApply: skill.statusApply, animKind: "rabbits", parts: swarm.parts });
             } else if (skill.id === "doors") {
               const doors = buildShutterDoorsModel();
-              doors.position.set(opp.x, 0.05, opp.z);
-              doors.rotation.y = me.rotY;
+              doors.position.set(opp.x, 0.05, opp.z); doors.rotation.y = me.rotY;
               scene.add(doors);
               vfxList.push({ mesh: doors, vx: 0, vy: 0, vz: 0, scaleSpeed: 0.05, life: 0.65, maxLife: 0.65, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.8, hitApplied: false, statusApply: skill.statusApply, animKind: "shutter_doors", parts: [doors.children[1], doors.children[3]] });
             } else if (skill.id === "body_repel" || skill.id === "centipede_bind") {
               const wyrm = buildSoulWyrmModel();
-              wyrm.position.set(me.x + dirX * 1.6, 1.35, me.z + dirZ * 1.6);
-              wyrm.rotation.y = me.rotY;
+              wyrm.position.set(me.x + dirX * 1.6, 1.35, me.z + dirZ * 1.6); wyrm.rotation.y = me.rotY;
               scene.add(wyrm);
               vfxList.push({ mesh: wyrm, vx: dirX * 13.5, vy: 0, vz: dirZ * 13.5, scaleSpeed: 0.25, life: 0.58, maxLife: 0.58, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.6, hitApplied: false, statusApply: skill.statusApply });
+            } else if (skill.id === "supernova" || skill.id === "blood_edge") {
+              const construct = buildBloodConstructModel(skill.id === "blood_edge" ? "chakram" : "supernova");
+              construct.position.set(me.x + dirX * 1.5, 1.35, me.z + dirZ * 1.5);
+              scene.add(construct);
+              vfxList.push({ mesh: construct, vx: dirX * 13.8, vy: 0, vz: dirZ * 13.8, rotSpeedY: 14, scaleSpeed: 0.45, life: 0.55, maxLife: 0.55, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.6, hitApplied: false, statusApply: skill.statusApply });
             } else if (["isoh", "playful_cloud", "chain_miles", "gavel_smash", "extending_mallet"].includes(skill.id)) {
               const kind = skill.id.includes("gavel") || skill.id.includes("mallet") ? "gavel" : skill.id === "isoh" ? "isoh" : skill.id === "playful_cloud" ? "playful_cloud" : "chain";
               const wep = buildWeaponConstructModel(kind);
-              wep.position.set(me.x + dirX * 1.5, 1.35, me.z + dirZ * 1.5);
-              wep.rotation.y = me.rotY;
+              wep.position.set(me.x + dirX * 1.5, 1.35, me.z + dirZ * 1.5); wep.rotation.y = me.rotY;
               scene.add(wep);
-              vfxList.push({ mesh: wep, vx: dirX * 14.5, vy: 0, vz: dirZ * 14.5, rotSpeedZ: kind === "playful_cloud" || kind === "gavel" ? 12 : 0, scaleSpeed: 0.3, life: 0.52, maxLife: 0.52, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.6, hitApplied: false, statusApply: skill.statusApply });
-            } else if (["blue", "soul_multiplicity", "boogie_woogie", "mini_uzumaki", "anti_gravity"].includes(skill.id)) {
-              const orb = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 16), new THREE.MeshBasicMaterial({ color: skill.color, transparent: true, opacity: 0.92 }));
+              vfxList.push({ mesh: wep, vx: dirX * 14.5, vy: 0, vz: dirZ * 14.5, rotSpeedZ: kind === "playful_cloud" ? 12 : 0, scaleSpeed: 0.3, life: 0.52, maxLife: 0.52, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.6, hitApplied: false, statusApply: skill.statusApply });
+            } else if (["blue", "soul_multiplicity", "boogie_woogie", "mini_uzumaki"].includes(skill.id)) {
+              const orb = new THREE.Mesh(new THREE.SphereGeometry(0.72, 20, 16), new THREE.MeshBasicMaterial({ color: skill.color, transparent: true, opacity: 0.92 }));
               orb.position.set(me.x + dirX * 1.8, 1.3, me.z + dirZ * 1.8);
               scene.add(orb);
-              vfxList.push({ mesh: orb, vx: dirX * 12, vy: 0, vz: dirZ * 12, scaleSpeed: 1.2, life: 0.6, maxLife: 0.6, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.6, hitApplied: false, pullTarget: skill.id === "blue", statusApply: skill.statusApply });
-            } else if (["piercing_blood", "lightning_discharge"].includes(skill.id)) {
-              spawnBeam(me, opp, skill.color, 0.28, 0.5);
-              applyHit(me, opp, dmgVal, 11.5, skill.name, skill.color, skill.statusApply);
+              vfxList.push({ mesh: orb, vx: dirX * 11.5, vy: 0, vz: dirZ * 11.5, scaleSpeed: 1.15, life: 0.65, maxLife: 0.65, owner: who, target: resolvedTarget, damage: dmgVal, radius: 2.6, hitApplied: false, pullTarget: true, statusApply: skill.statusApply });
             } else {
-              const dx = opp.x - me.x; const dz = opp.z - me.z;
-              const dist = Math.hypot(dx, dz) || 1;
+              const dx = opp.x - me.x, dz = opp.z - me.z, dist = Math.hypot(dx, dz) || 1;
               me.vx += (dx / dist) * Math.max(0, dist - 1.5) * 4.6;
               me.vz += (dz / dist) * Math.max(0, dist - 1.5) * 4.6;
               damagePropsInRadius(me, opp.x, opp.z, 2.4, dmgVal);
               applyHit(me, opp, dmgVal, 11.5, skill.name, skill.color, skill.statusApply);
             }
-            if (arenaState.phase !== "match_over") beginTurnResolution(who, 1.0);
+            if (arenaState.phase !== "match_over") beginTurnResolution(who, 1.05);
           };
 
           startQteOrExecute(who, resolvedTarget, skill, executeSkillPayload);
@@ -927,10 +832,8 @@
         const triggerGuard = (who, bypass = false) => {
           if (!bypass && !canActNow(who)) return;
           if (!bypass && onlineRoleRef.current !== "local") sendNetPacket({ type: "ACTION", kind: "guard", who });
-          const me = fighters[who];
-          const cfg = FIGHTERS[me.fighterId];
-          me.blocking = true;
-          me.guardTurns = 1;
+          const me = fighters[who]; const cfg = FIGHTERS[me.fighterId];
+          me.blocking = true; me.guardTurns = 1;
           const hpGain = ["toji", "yuta", "higuruma"].includes(me.fighterId) ? 10 : 8;
           const ceGain = me.fighterId === "toji" ? 35 : 30;
           me.hp = Math.min(100, me.hp + hpGain);
@@ -938,7 +841,7 @@
           me.lastAction = `${cfg.special.name} (+${hpGain} HP, +${ceGain} ${cfg.resourceLabel})`;
           arenaState.battleBanner = `${who.toUpperCase()} activates ${cfg.special.name}!`;
           spawnParticles(me.x, 1.2, me.z, cfg.accentColor, 10, 5);
-          beginTurnResolution(who, 0.8);
+          beginTurnResolution(who, 0.85);
         };
 
         const triggerAwaken = (who, target, bypass = false) => {
@@ -948,5 +851,576 @@
           if (enemies.length === 0) return;
           const resolvedTarget = enemies.includes(target) ? target : enemies[0];
           const me = fighters[who]; const opp = fighters[resolvedTarget];
-          const cfg = FIGHTERS[
+          const cfg = FIGHTERS[me.fighterId];
+          const ceNeeded = me.jackpotActive ? 0 : cfg.ultimate.ceCost;
+          if (me.cursedEnergy < ceNeeded) return;
+
+          faceTarget(who, resolvedTarget);
+          if (!me.awakened) {
+            me.awakened = true;
+            me.awakenedTurns = cfg.id === "hakari" ? 4 : 3;
+            me.hp = Math.min(100, me.hp + (cfg.id === "hakari" ? 35 : 25));
+            applyFighterTheme(rigs[who], cfg, true);
+          }
+          if (cfg.id === "hakari") {
+            me.jackpotActive = true; me.cursedEnergy = me.maxCursedEnergy;
+            applyStatus(me, "jackpot", 4, 14);
+          } else {
+            me.cursedEnergy = Math.max(0, me.cursedEnergy - ceNeeded);
+          }
+          me.lastAction = cfg.id === "hakari" ? "JACKPOT! Infinite CE" : cfg.ultimate.name;
+          arenaState.battleBanner = `${who.toUpperCase()} UNLEASHES ${cfg.ultimate.name.toUpperCase()}!`;
+
+          const executeUltimatePayload = (qteOutcome) => {
+            const dirX = Math.sin(me.rotY), dirZ = Math.cos(me.rotY);
+            const ultDmg = Math.round(cfg.ultimate.damage * (qteOutcome === "blocked" ? 0.5 : 1));
+            arenaState.shake = 0.5;
+            if (cfg.id === "yuta") {
+              const rika = buildRikaModel(true);
+              rika.root.position.set(me.x + dirX * 1.4, 0.4, me.z + dirZ * 1.4); rika.root.rotation.y = me.rotY;
+              scene.add(rika.root);
+              vfxList.push({ mesh: rika.root, vx: 0, vy: 0.35, vz: 0, scaleSpeed: 0.1, life: 0.92, maxLife: 0.92, owner: who, target: resolvedTarget, damage: ultDmg, radius: 8.5, hitApplied: false, statusApply: cfg.ultimate.statusApply, animKind: "rika_beam", parts: rika.parts });
+              spawnBeam(me, opp, 15485081, 0.72, 0.85);
+            } else if (cfg.id === "gojo" || cfg.id === "kashimo") {
+              const beamColor = cfg.id === "kashimo" ? 440020 : 11032055;
+              spawnBeam(me, opp, beamColor, 0.65, 0.75);
+              const purple = new THREE.Mesh(new THREE.SphereGeometry(1.45, 24, 20), new THREE.MeshBasicMaterial({ color: beamColor, transparent: true, opacity: 0.92 }));
+              purple.position.set(me.x + dirX * 1.8, 1.5, me.z + dirZ * 1.8);
+              scene.add(purple);
+              vfxList.push({ mesh: purple, vx: dirX * 14, vy: 0, vz: dirZ * 14, scaleSpeed: 1.5, life: 0.85, maxLife: 0.85, owner: who, target: resolvedTarget, damage: ultDmg, radius: 3.4, hitApplied: false, statusApply: cfg.ultimate.statusApply });
+            } else if (cfg.id === "toji" || cfg.id === "todo") {
+              spawnBeam(me, opp, cfg.accentColor, 0.42, 0.6);
+              spawnSlashArcs(opp.x, 1.35, opp.z, cfg.accentColor, 5);
+              applyHit(me, opp, ultDmg, 15, cfg.ultimate.name, cfg.ultimate.color, cfg.ultimate.statusApply);
+            } else {
+              const domainKind = cfg.id === "megumi" ? "chimera" : cfg.id === "mahito" ? "self_embodiment" : cfg.id === "choso" ? "wing_king" : cfg.id === "kenjaku" ? "womb_profusion" : cfg.id === "higuruma" ? "deadly_sentencing" : "shrine";
+              const construct = buildDomainConstructModel(domainKind);
+              construct.position.set((me.x + opp.x) * 0.5, 0.05, (me.z + opp.z) * 0.5);
+              construct.rotation.y = me.rotY;
+              scene.add(construct);
+              vfxList.push({ mesh: construct, vx: 0, vy: 0, vz: 0, scaleSpeed: 0.12, life: 1, maxLife: 1, owner: who, target: resolvedTarget, damage: ultDmg, radius: 8.8, hitApplied: false, statusApply: cfg.ultimate.statusApply });
+            }
+            if (arenaState.phase !== "match_over") beginTurnResolution(who, 1.3);
+          };
+
+          startQteOrExecute(who, resolvedTarget, cfg.ultimate, executeUltimatePayload);
+        };
+
+        const runAiTurn = () => {
+          if (arenaState.phase === "match_over") return;
+          const aiSlot = arenaState.activeSlot; const ai = fighters[aiSlot];
+          if (!ai || ai.hp <= 0) { advanceTurn(); return; }
+          const enemies = getLivingEnemies(aiSlot);
+          if (enemies.length === 0) return;
+          const target = enemies.reduce((best, curr) => fighters[curr].hp < fighters[best].hp ? curr : best, enemies[0]);
+          const aiCfg = FIGHTERS[ai.fighterId];
+          if (ai.cursedEnergy >= (ai.jackpotActive ? 0 : aiCfg.ultimate.ceCost)) { triggerAwaken(aiSlot, target, true); return; }
+          if ((ai.hp < 36 || ai.cursedEnergy < 20) && !ai.blocking && Math.random() < 0.6) { triggerGuard(aiSlot, true); return; }
+          const ready = [0, 1, 2].filter((idx) => {
+            const sk = aiCfg.skills[ai.loadout[idx]];
+            return sk && ai.cooldowns[idx] <= 0 && ai.cursedEnergy >= (ai.jackpotActive ? 0 : sk.ceCost);
+          });
+          if (ready.length > 0 && Math.random() < 0.75) { triggerSkill(aiSlot, ready[Math.floor(Math.random() * ready.length)], target, true); return; }
+          triggerM1(aiSlot, target, true);
+        };
+
+        const configureAndResetMatch = (fmt, cfgs) => {
+          const pos1v1 = { p1: { x: -3.4, z: 0, rotY: Math.PI / 2 }, p2: { x: 3.4, z: 0, rotY: -Math.PI / 2 }, p3: { x: -4.2, z: 3, rotY: Math.PI / 2 }, p4: { x: 4.2, z: 3, rotY: -Math.PI / 2 } };
+          const pos2v2 = { p1: { x: -3.6, z: -2.1, rotY: Math.PI / 2 }, p2: { x: 3.6, z: -2.1, rotY: -Math.PI / 2 }, p3: { x: -3.6, z: 2.1, rotY: Math.PI / 2 }, p4: { x: 3.6, z: 2.1, rotY: -Math.PI / 2 } };
+          const posMap = fmt === "1v1" ? pos1v1 : pos2v2;
+          ["p1", "p2", "p3", "p4"].forEach((k) => {
+            const f = fighters[k]; const setup = cfgs[k];
+            f.fighterId = setup.fighterId; f.controller = setup.controller; f.loadout = [...setup.loadout];
+            f.homeX = posMap[k].x; f.homeZ = posMap[k].z; f.x = posMap[k].x; f.z = posMap[k].z; f.rotY = posMap[k].rotY;
+            f.y = 0; f.vy = 0; f.vx = 0; f.vz = 0; f.hp = 100; f.cursedEnergy = 60; f.awakened = false; f.awakenedTurns = 0;
+            f.jackpotActive = false; f.combo = 0; f.blocking = false; f.guardTurns = 0; f.cooldowns = [0, 0, 0];
+            f.statuses = []; f.kills = 0; f.damageDealt = 0; f.dodgeStreak = 0; f.blackFlashCount = 0; f.lastAction = "Ready";
+            applyFighterTheme(rigs[k], FIGHTERS[f.fighterId], false);
+          });
+          qteState.active = false; arenaState.destroyedCount = 0; arenaState.turnNumber = 1; arenaState.activeSlot = "p1"; arenaState.winnerTeam = null;
+          if (fighters.p1.controller === "ai") { arenaState.phase = "ai_thinking"; arenaState.phaseTimer = 0.65; arenaState.battleBanner = "Turn 1 · P1 (AI) Thinking..."; }
+          else { arenaState.phase = "slot_select"; arenaState.battleBanner = `Turn 1 · P1 (${FIGHTERS[fighters.p1.fighterId].label}) Choose Move`; }
+          spawnArenaProps(); syncRigTransforms();
+        };
+
+        actionRef.current = {
+          m1: (who, target, bypass) => triggerM1(who, target, bypass),
+          skill: (who, idx, target, bypass) => triggerSkill(who, idx, target, bypass),
+          guard: (who, bypass) => triggerGuard(who, bypass),
+          awaken: (who, target, bypass) => triggerAwaken(who, target, bypass),
+          applyRemoteQte: (outcome) => resolveQteOutcome(outcome),
+          attemptQteDodge: () => {
+            if (!qteState.active || qteState.result !== "pending") return;
+            const c = qteState.cursor;
+            let outcome = "failed";
+            if (c >= qteState.dodgeStart - 0.015 && c <= qteState.dodgeEnd + 0.015) outcome = "dodged";
+            else if (c >= qteState.blockStart && c <= qteState.blockEnd) outcome = "blocked";
+            if (onlineRoleRef.current !== "local") sendNetPacket({ type: "ACTION", kind: "qte_result", outcome });
+            resolveQteOutcome(outcome);
+          },
+          startMatch: (fmt, cfgs) => configureAndResetMatch(fmt, cfgs),
+          reset: () => configureAndResetMatch(battleFormatRef.current, slotConfigsRef.current)
+        };
+        let targetRadius = 16, radius = 16, theta = 0.18, phi = 1.02;
+        const pointers = new Map();
+        const onPointerDown = (e) => {
+          if (e.target.closest("button") || (e.pointerType === "mouse" && e.button !== 0)) return;
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          try { canvas.setPointerCapture(e.pointerId); } catch {}
+        };
+        const onPointerMove = (e) => {
+          const prev = pointers.get(e.pointerId);
+          if (!prev) return;
+          const curr = { x: e.clientX, y: e.clientY };
+          pointers.set(e.pointerId, curr);
+          if (pointers.size === 1) {
+            theta -= (curr.x - prev.x) * 0.007;
+            phi = THREE.MathUtils.clamp(phi - (curr.y - prev.y) * 0.007, 0.32, 1.38);
+          }
+        };
+        const onPointerUp = (e) => { pointers.delete(e.pointerId); };
+        const onWheel = (e) => { e.preventDefault(); targetRadius = THREE.MathUtils.clamp(targetRadius * Math.exp(e.deltaY * 0.0012), 8, 28); };
+
+        canvas.addEventListener("pointerdown", onPointerDown);
+        canvas.addEventListener("pointermove", onPointerMove);
+        canvas.addEventListener("pointerup", onPointerUp);
+        canvas.addEventListener("wheel", onWheel, { passive: false });
+
+        const syncRendererViewport = () => {
+          const { w, h } = getViewportSize();
+          if (w !== lastSizeRef.current.w || h !== lastSizeRef.current.h) {
+            lastSizeRef.current = { w, h };
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(w, h, false);
+            camera1.aspect = w / h;
+            camera1.updateProjectionMatrix();
+          }
+          return { w, h };
+        };
+        const resizeObserver = new ResizeObserver(syncRendererViewport);
+        if (viewportWrap) resizeObserver.observe(viewportWrap);
+        window.addEventListener("resize", syncRendererViewport);
+
+        let frameId, lastTime = performance.now(), lastUiSync = 0, elapsed = 0;
+        const tick = (now) => {
+          const dt = Math.min((now - lastTime) / 1000, 0.1);
+          lastTime = now;
+          if (matchStartedRef.current) {
+            elapsed += dt;
+            arenaState.shake = Math.max(0, arenaState.shake - dt * 1.8);
+            if (isPlayingRef.current) {
+              if (arenaState.phase === "qte_dodge" && qteState.active) {
+                arenaState.phaseTimer -= dt;
+                const phaseProgress = (2.45 - arenaState.phaseTimer) * qteState.speed * Math.PI;
+                qteState.cursor = 0.5 - 0.45 * Math.cos(phaseProgress);
+                if (qteCursorRef.current) qteCursorRef.current.style.left = `${qteState.cursor * 100}%`;
+                if (arenaState.phaseTimer <= 0) resolveQteOutcome("failed");
+              } else if (arenaState.phase === "ai_thinking") {
+                arenaState.phaseTimer -= dt;
+                if (arenaState.phaseTimer <= 0) runAiTurn();
+              } else if (arenaState.phase === "animating") {
+                arenaState.phaseTimer -= dt;
+                if (arenaState.phaseTimer <= 0 && vfxList.length === 0) advanceTurn();
+              }
+            }
+
+            getActiveSlots().forEach((who) => {
+              const f = fighters[who];
+              if (f.hp <= 0) return;
+              f.attackAnim = Math.max(0, f.attackAnim - dt);
+              f.dodgeAnim = Math.max(0, f.dodgeAnim - dt);
+              if (arenaState.phase !== "animating" || arenaState.activeSlot !== who) {
+                f.x += (f.homeX - f.x) * Math.min(1, dt * 6.5);
+                f.z += (f.homeZ - f.z) * Math.min(1, dt * 6.5);
+                const enemies = getLivingEnemies(who);
+                if (enemies.length > 0) faceTarget(who, enemies[0]);
+              }
+              f.x += f.vx * dt; f.z += f.vz * dt;
+              f.vx *= Math.pow(0.05, dt); f.vz *= Math.pow(0.05, dt);
+              if (f.y > 0 || f.vy > 0) { f.vy -= 22 * dt; f.y += f.vy * dt; }
+              if (f.y <= 0) { f.y = 0; f.vy = 0; }
+              const rDist = Math.hypot(f.x, f.z);
+              if (rDist > arenaRadius - 1.15) { const s = (arenaRadius - 1.15) / rDist; f.x *= s; f.z *= s; }
+
+              const rig = rigs[who];
+              const isMoving = Math.hypot(f.vx, f.vz) > 0.35;
+              const walkCycle = isMoving ? Math.sin(elapsed * 14) * 0.6 : Math.sin(elapsed * 2.6) * 0.06;
+              rig.leftLeg.rotation.x = walkCycle; rig.rightLeg.rotation.x = -walkCycle;
+              rig.torso.rotation.z = f.dodgeAnim > 0 ? Math.sin((f.dodgeAnim / 0.65) * Math.PI) * 0.65 : 0;
+              if (f.blocking) { rig.leftArm.rotation.x = -1.35; rig.rightArm.rotation.x = -1.35; rig.shield.visible = true; }
+              else if (f.attackAnim > 0) { const sw = Math.sin((f.attackAnim / 0.55) * Math.PI) * 1.95; rig.rightArm.rotation.x = -sw; rig.leftArm.rotation.x = -sw * 0.5; rig.shield.visible = false; }
+              else { rig.leftArm.rotation.x = -walkCycle * 0.8; rig.rightArm.rotation.x = walkCycle * 0.8; rig.shield.visible = false; }
+              if (f.awakened) rig.auraRing.rotation.z = elapsed * 2.5;
+              if (f.statuses.length > 0) { rig.statusHalo.visible = true; rig.statusHalo.rotation.z = elapsed * 3.5; rig.statusHalo.material.color.setHex(STATUS_META[f.statuses[0].id].colorHex); }
+              else rig.statusHalo.visible = false;
+            });
+
+            for (let i = vfxList.length - 1; i >= 0; i--) {
+              const v = vfxList[i];
+              v.life -= dt;
+              v.mesh.position.x += v.vx * dt; v.mesh.position.y += v.vy * dt; v.mesh.position.z += v.vz * dt;
+              if (v.rotSpeedY) v.mesh.rotation.y += v.rotSpeedY * dt;
+              if (v.rotSpeedZ) v.mesh.rotation.z += v.rotSpeedZ * dt;
+              if (!v.isBeam) v.mesh.scale.setScalar(1 + v.scaleSpeed * (v.maxLife - v.life));
+              if (v.damage > 0) {
+                const attacker = fighters[v.owner], defender = fighters[v.target];
+                damagePropsInRadius(attacker, v.mesh.position.x, v.mesh.position.z, v.radius * 0.85, v.damage * dt * 2.5);
+                if (defender && defender.hp > 0) {
+                  const distToOpp = Math.hypot(defender.x - v.mesh.position.x, defender.z - v.mesh.position.z);
+                  if (!v.hitApplied && distToOpp <= v.radius) {
+                    v.hitApplied = true;
+                    applyHit(attacker, defender, v.damage, 14, attacker.lastAction || "Cursed Technique", FIGHTERS[attacker.fighterId].accentColor, v.statusApply);
+                  }
+                }
+              }
+              if (v.life <= 0) { scene.remove(v.mesh); vfxList.splice(i, 1); }
+            }
+
+            for (let i = debris.length - 1; i >= 0; i--) {
+              const p = debris[i]; p.life -= dt; p.vy -= 14 * dt;
+              p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+              if (p.mesh.position.y < 0.15) { p.mesh.position.y = 0.15; p.vy *= -0.35; }
+              if (p.life <= 0) { scene.remove(p.mesh); debris.splice(i, 1); }
+            }
+            syncRigTransforms();
+          }
+
+          const activeF = fighters[arenaState.activeSlot];
+          const activeEnemies = activeF ? getLivingEnemies(activeF.id) : [];
+          if (matchStartedRef.current && activeEnemies.length > 0 && arenaState.phase !== "match_over") {
+            const tgt = fighters[activeEnemies[0]];
+            targetMarker.visible = true; targetMarker.position.set(tgt.x, 0.035, tgt.z);
+          } else targetMarker.visible = false;
+
+          radius += (targetRadius - radius) * Math.min(1, dt * 12);
+          syncRendererViewport();
+          const baseR = battleFormatRef.current === "2v2" ? Math.max(radius, 18) : radius;
+          const sx = arenaState.shake > 0 ? (Math.random() - 0.5) * arenaState.shake : 0;
+          const sy = arenaState.shake > 0 ? (Math.random() - 0.5) * arenaState.shake : 0;
+          camera1.position.set(baseR * Math.sin(phi) * Math.sin(theta) + sx, 1.5 + baseR * Math.cos(phi) + sy, baseR * Math.sin(phi) * Math.cos(theta));
+          camera1.lookAt(0, 1.3, 0);
+          renderer.render(scene, camera1);
+
+          if (now - lastUiSync > 50) {
+            lastUiSync = now;
+            const snap = (f) => ({
+              id: f.id, team: f.team, controller: f.controller, fighterId: f.fighterId, loadout: f.loadout,
+              hp: Math.round(f.hp), cursedEnergy: Math.round(f.cursedEnergy), maxCursedEnergy: f.maxCursedEnergy,
+              awakened: f.awakened, jackpotActive: f.jackpotActive, combo: f.combo, blocking: f.blocking,
+              cooldowns: [...f.cooldowns], statuses: f.statuses.map((s) => ({ ...s })), lastAction: f.lastAction,
+              damageDealt: Math.round(f.damageDealt), dodgeStreak: f.dodgeStreak
+            });
+            setHud({
+              fighters: { p1: snap(fighters.p1), p2: snap(fighters.p2), p3: snap(fighters.p3), p4: snap(fighters.p4) },
+              destroyedCount: arenaState.destroyedCount, turnNumber: arenaState.turnNumber,
+              activeSlot: arenaState.activeSlot, phase: arenaState.phase,
+              winnerTeam: arenaState.winnerTeam, battleBanner: arenaState.battleBanner
+            });
+          }
+          frameId = requestAnimationFrame(tick);
+        };
+        frameId = requestAnimationFrame(tick);
+        return () => { cancelAnimationFrame(frameId); resizeObserver.disconnect(); renderer.dispose(); };
+      }, []);
+
+      const handleStartMatch = () => {
+        if (onlineRole === "host") sendNetPacket({ type: "START_MATCH", fmt: battleFormat, cfgs: slotConfigs });
+        matchStartedRef.current = true;
+        setMatchStarted(true);
+        setIsPlaying(true);
+        actionRef.current?.startMatch(battleFormat, slotConfigs);
+      };
+
+      const toggleSetupSkillInLoadout = (slot, skillIdx) => {
+        setSlotConfigs((prev) => {
+          const curr = prev[slot];
+          if (curr.loadout.includes(skillIdx)) return prev;
+          const nextLoadout = [curr.loadout[1], curr.loadout[2], skillIdx];
+          const updated = { ...prev, [slot]: { ...curr, loadout: nextLoadout } };
+          if (onlineRole === "guest" && slot === "p2") sendNetPacket({ type: "GUEST_LOADOUT", cfg: updated.p2 });
+          return updated;
+        });
+      };
+
+      const activeSlots = battleFormat === "1v1" ? ["p1", "p2"] : ["p1", "p2", "p3", "p4"];
+      const activeSnap = hud.fighters[hud.activeSlot];
+      const activeCfg = FIGHTERS[activeSnap.fighterId];
+      const isHumanTurn = matchStarted && hud.phase === "slot_select" && isLocalController(hud.activeSlot);
+      const isMatchOver = matchStarted && hud.phase === "match_over" && hud.winnerTeam !== null;
+      const livingEnemySlots = activeSlots.filter((k) => hud.fighters[k].team !== activeSnap.team && hud.fighters[k].hp > 0);
+      const visibleSetupSlots = battleFormat === "1v1" ? ["p1", "p2"] : ["p1", "p3", "p2", "p4"];
+      const currentSetup = slotConfigs[setupSlotTab];
+      const currentSetupFighter = FIGHTERS[currentSetup.fighterId];
+
+      return React.createElement("div", { className: "w-screen h-[100dvh] bg-[#1e2025] text-[#e6e8f0] flex flex-col select-none overflow-hidden" },
+        !matchStarted && React.createElement("div", { className: "w-full h-full overflow-y-auto p-3.5 sm:p-5 flex flex-col gap-3.5 max-w-4xl mx-auto" },
+          React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b border-[#363840] pb-3" },
+            React.createElement("div", { className: "flex items-center gap-2" },
+              React.createElement("span", { className: "px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#abdaff] text-[#202124]" }, "JUJUTSU ARENA"),
+              React.createElement("span", { className: "text-sm font-bold" }, "12 Sorcerers · Online & Local")
+            ),
+            React.createElement("div", { className: "flex gap-1 bg-[#2c2e35] p-1 rounded-full border border-[#363840]" },
+              ["1v1", "2v2"].map((fmt) => React.createElement("button", {
+                key: fmt,
+                disabled: onlineRole !== "local" && fmt === "2v2",
+                onClick: () => { setBattleFormat(fmt); if (fmt === "1v1" && (setupSlotTab === "p3" || setupSlotTab === "p4")) setSetupSlotTab("p1"); },
+                className: `px-3 py-1 rounded-full text-xs font-semibold ${battleFormat === fmt ? "bg-[#abdaff] text-[#202124]" : "text-[#adafb8]"}`
+              }, fmt === "1v1" ? "1v1 Duel" : "2v2 Tag"))
+            )
+          ),
+
+          React.createElement("div", { className: "rounded-xl border border-[#363840] bg-[#272930] p-3 flex flex-wrap items-center justify-between gap-2" },
+            React.createElement("div", { className: "flex flex-col" },
+              React.createElement("span", { className: "text-xs font-bold text-[#abdaff]" }, "Online PvP Room (P2P)"),
+              React.createElement("span", { className: "text-[11px] text-[#adafb8]" }, netStatus)
+            ),
+            onlineRole === "local"
+              ? React.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                  React.createElement("button", { onClick: hostOnlineRoom, className: "px-3 py-1.5 rounded-full bg-[#abdaff] text-[#202124] text-xs font-bold" }, "Host Room"),
+                  React.createElement("input", {
+                    value: joinCodeInput,
+                    onChange: (e) => setJoinCodeInput(e.target.value.toUpperCase()),
+                    placeholder: "CODE",
+                    maxLength: 6,
+                    className: "w-20 px-2.5 py-1.5 rounded-lg bg-[#1e2025] border border-[#363840] text-xs font-mono uppercase text-center"
+                  }),
+                  React.createElement("button", { onClick: joinOnlineRoom, className: "px-3 py-1.5 rounded-full bg-[#363840] text-xs font-bold" }, "Join")
+                )
+              : React.createElement("div", { className: "flex items-center gap-2" },
+                  React.createElement("span", { className: "px-2.5 py-1 rounded-lg bg-[#1e2025] border border-[#abdaff]/40 font-mono text-xs font-bold text-[#abdaff]" }, `ROOM: ${roomCode}`),
+                  React.createElement("button", { onClick: disconnectOnline, className: "px-3 py-1.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-xs font-bold" }, "Leave")
+                )
+          ),
+
+          React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-2" },
+            visibleSetupSlots.map((slot) => {
+              const sc = slotConfigs[slot]; const fc = FIGHTERS[sc.fighterId];
+              const isSelected = setupSlotTab === slot;
+              return React.createElement("button", {
+                key: slot,
+                onClick: () => setSetupSlotTab(slot),
+                className: `p-2.5 rounded-xl border text-left flex flex-col gap-1 ${isSelected ? "border-[#abdaff] bg-[#abdaff]/10" : "border-[#363840] bg-[#272930]"}`
+              },
+                React.createElement("div", { className: "flex items-center justify-between" },
+                  React.createElement("span", { className: "text-xs font-bold uppercase" }, `${slot} · ${slot === "p1" || slot === "p3" ? "Blue" : "Red"}`),
+                  React.createElement("span", { className: "text-[10px] px-2 py-0.5 rounded-full bg-[#363840]" }, sc.controller.toUpperCase())
+                ),
+                React.createElement("span", { className: "text-xs font-bold text-[#abdaff]" }, fc.label),
+                React.createElement("span", { className: "text-[10px] text-[#adafb8] truncate" }, sc.loadout.map((i) => fc.skills[i]?.name).join(" · "))
+              );
+            })
+          ),
+
+          React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
+            React.createElement("div", { className: "flex flex-col gap-1" },
+              React.createElement("span", { className: "text-xs text-[#adafb8]" }, `${setupSlotTab.toUpperCase()} Controller`),
+              React.createElement("div", { className: "flex gap-1 bg-[#2c2e35] p-1 rounded-full border border-[#363840]" },
+                ["human", "ai"].map((ctrl) => React.createElement("button", {
+                  key: ctrl,
+                  disabled: onlineRole !== "local",
+                  onClick: () => setSlotConfigs((prev) => ({ ...prev, [setupSlotTab]: { ...prev[setupSlotTab], controller: ctrl } })),
+                  className: `flex-1 py-1.5 rounded-full text-xs font-semibold ${currentSetup.controller === ctrl ? "bg-[#abdaff] text-[#202124]" : "text-[#adafb8]"}`
+                }, ctrl === "human" ? "Human Player" : "AI Sorcerer"))
+              )
+            ),
+            React.createElement("div", { className: "flex flex-col gap-1" },
+              React.createElement("span", { className: "text-xs text-[#adafb8]" }, "Select Sorcerer (12 Fighters)"),
+              React.createElement("select", {
+                value: currentSetup.fighterId,
+                onChange: (e) => {
+                  const v = e.target.value;
+                  setSlotConfigs((prev) => {
+                    const updated = { ...prev, [setupSlotTab]: { ...prev[setupSlotTab], fighterId: v, loadout: [0, 1, 2] } };
+                    if (onlineRole === "guest" && setupSlotTab === "p2") sendNetPacket({ type: "GUEST_LOADOUT", cfg: updated.p2 });
+                    return updated;
+                  });
+                },
+                className: "h-9 px-3 rounded-lg bg-[#2c2e35] border border-[#363840] text-xs font-bold text-[#e6e8f0]"
+              }, ALL_FIGHTER_IDS.map((id) => React.createElement("option", { key: id, value: id }, `${FIGHTERS[id].label} — ${FIGHTERS[id].title}`)))
+            )
+          ),
+
+          React.createElement("div", { className: "flex flex-col gap-1.5" },
+            React.createElement("div", { className: "flex justify-between text-xs" },
+              React.createElement("span", { className: "font-bold" }, `${currentSetupFighter.label}'s 3-Move Loadout`),
+              React.createElement("span", { className: "text-[#adafb8]" }, `Ult: ${currentSetupFighter.ultimate.name}`)
+            ),
+            React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2" },
+              currentSetupFighter.skills.map((sk, idx) => {
+                const active = currentSetup.loadout.includes(idx);
+                return React.createElement("button", {
+                  key: sk.id,
+                  onClick: () => toggleSetupSkillInLoadout(setupSlotTab, idx),
+                  className: `p-2.5 rounded-xl border text-left flex flex-col gap-1 ${active ? "border-[#abdaff] bg-[#363840]" : "border-[#363840] bg-[#272930] opacity-70"}`
+                },
+                  React.createElement("div", { className: "flex justify-between items-center" },
+                    React.createElement("span", { className: "text-xs font-bold" }, `${active ? "✓ " : "+ "}${sk.name}`),
+                    React.createElement("span", { className: "text-[10px] px-2 py-0.5 rounded-full bg-[#abdaff] text-[#202124] font-bold" }, `${sk.damage} DMG · ${sk.ceCost}`)
+                  ),
+                  React.createElement("span", { className: "text-[11px] text-[#adafb8]" }, sk.description)
+                );
+              })
+            )
+          ),
+
+          React.createElement("button", {
+            disabled: onlineRole === "guest",
+            onClick: handleStartMatch,
+            className: "w-full h-11 rounded-full bg-[#abdaff] text-[#202124] font-extrabold text-sm mt-auto"
+          }, onlineRole === "guest" ? "Waiting for Host to Start Battle..." : `Start ${battleFormat.toUpperCase()} Battle`)
+        ),
+
+        React.createElement("div", {
+          ref: viewportWrapRef,
+          className: !matchStarted ? "sr-only pointer-events-none" : "relative w-full flex-1 min-h-0 border-b border-[#363840] overflow-hidden"
+        },
+          React.createElement("canvas", { ref: canvasRef, className: "block w-full h-full touch-none cursor-grab active:cursor-grabbing" }),
+
+          React.createElement("div", { className: "absolute top-2.5 left-2.5 z-10 pointer-events-none flex items-center gap-1.5 flex-wrap max-w-[68%]" },
+            React.createElement("span", { className: "px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#abdaff] text-[#202124]" }, `${battleFormat.toUpperCase()} · Turn ${hud.turnNumber}`),
+            React.createElement("span", { className: "px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#1e2025]/90 border border-[#363840]" }, hud.battleBanner)
+          ),
+
+          React.createElement("div", { className: "absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5" },
+            React.createElement("button", {
+              disabled: !voiceSupported,
+              onClick: toggleVoiceControl,
+              className: `h-8 px-2.5 rounded-full text-xs font-bold flex items-center gap-1 ${voiceActive ? "bg-[#abdaff] text-[#202124]" : "bg-[#2c2e35]/90 border border-[#363840]"}`
+            },
+              React.createElement("span", { className: "material-icons !text-sm" }, voiceActive ? "mic" : "mic_off"),
+              React.createElement("span", { className: "hidden sm:inline" }, voiceActive ? "Voice On" : "Voice")
+            ),
+            React.createElement("button", {
+              onClick: () => { matchStartedRef.current = false; setMatchStarted(false); },
+              className: "h-8 px-3 rounded-full text-xs font-bold bg-[#2c2e35]/90 border border-[#363840]"
+            }, "Roster"),
+            React.createElement("button", {
+              onClick: () => setIsPlaying((p) => !p),
+              className: "h-8 w-8 rounded-full flex items-center justify-center bg-[#2c2e35]/90 border border-[#363840]"
+            }, React.createElement("span", { className: "material-icons !text-base" }, isPlaying ? "pause" : "play_arrow"))
+          ),
+
+          qteHud.active && React.createElement("div", { className: "absolute inset-x-0 bottom-3 z-30 px-3" },
+            React.createElement("div", { className: "w-full max-w-md mx-auto rounded-2xl border-2 border-[#abdaff] bg-[#272930]/95 p-3.5 shadow-xl flex flex-col gap-2.5" },
+              React.createElement("div", { className: "flex items-center justify-between gap-2" },
+                React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white" }, `INCOMING: ${qteHud.skillName.toUpperCase()}`),
+                React.createElement("span", { className: "text-[11px] font-bold" }, "Green = DODGE · Amber = BLOCK · Red = HIT")
+              ),
+              React.createElement("div", { className: "relative h-8 w-full rounded-lg bg-rose-500/35 border border-rose-400/60 overflow-hidden" },
+                React.createElement("div", {
+                  className: "absolute top-0 bottom-0 bg-amber-400/75 border-x border-amber-200",
+                  style: { left: `${qteHud.blockStart * 100}%`, width: `${(qteHud.blockEnd - qteHud.blockStart) * 100}%` }
+                }),
+                React.createElement("div", {
+                  className: "absolute top-0 bottom-0 bg-emerald-500 border-x-2 border-white",
+                  style: { left: `${qteHud.dodgeStart * 100}%`, width: `${(qteHud.dodgeEnd - qteHud.dodgeStart) * 100}%` }
+                }),
+                React.createElement("div", {
+                  ref: qteCursorRef,
+                  className: "absolute top-0 bottom-0 w-1.5 -ml-[3px] bg-white shadow",
+                  style: { left: `${qteHud.cursor * 100}%` }
+                })
+              ),
+              React.createElement("button", {
+                onPointerDown: (e) => { e.preventDefault(); actionRef.current?.attemptQteDodge(); },
+                onClick: () => actionRef.current?.attemptQteDodge(),
+                className: "w-full h-11 rounded-full bg-[#abdaff] text-[#202124] font-extrabold text-xs sm:text-sm"
+              }, "TAP NOW! (GREEN = DODGE · AMBER = BLOCK)")
+            )
+          ),
+
+          isMatchOver && React.createElement("div", { className: "absolute inset-0 z-30 flex items-center justify-center p-4 bg-[#1e2025]/85 backdrop-blur-sm" },
+            React.createElement("div", { className: "w-full max-w-md rounded-2xl border border-[#363840] bg-[#272930] p-4 flex flex-col gap-3" },
+              React.createElement("span", { className: "px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#abdaff] text-[#202124] self-start" }, hud.winnerTeam === "blue" ? "BLUE TEAM VICTORY" : "RED TEAM VICTORY"),
+              React.createElement("h2", { className: "text-base font-bold" }, hud.battleBanner),
+              React.createElement("div", { className: "grid grid-cols-2 gap-2" },
+                activeSlots.map((slot) => {
+                  const fs = hud.fighters[slot];
+                  return React.createElement("div", { key: slot, className: "rounded-lg border border-[#363840] bg-[#1e2025] p-2 text-xs" },
+                    React.createElement("div", { className: "font-bold uppercase" }, `${slot} · ${FIGHTERS[fs.fighterId].label}`),
+                    React.createElement("div", { className: "text-[#adafb8]" }, `HP: ${fs.hp}% · DMG: ${fs.damageDealt}`)
+                  );
+                })
+              ),
+              React.createElement("div", { className: "grid grid-cols-2 gap-2" },
+                React.createElement("button", { onClick: () => actionRef.current?.reset(), className: "h-9 rounded-full bg-[#abdaff] text-[#202124] text-xs font-bold" }, "Rematch"),
+                React.createElement("button", { onClick: () => { matchStartedRef.current = false; setMatchStarted(false); }, className: "h-9 rounded-full bg-[#363840] text-xs font-bold" }, "Roster")
+              )
+            )
+          ),
+
+          !isMatchOver && !qteHud.active && React.createElement("div", { className: "absolute inset-x-0 bottom-0 p-2.5 z-10 flex flex-col gap-1.5 bg-gradient-to-t from-[#1e2025]/95 via-[#1e2025]/80 to-transparent" },
+            React.createElement("div", { className: "flex items-center justify-between text-xs font-semibold" },
+              React.createElement("span", null, isHumanTurn
+                ? `${hud.activeSlot.toUpperCase()} (${activeCfg.label}) · Select Move (${activeSnap.jackpotActive ? "∞" : activeSnap.cursedEnergy} ${activeCfg.resourceLabel})`
+                : hud.phase === "ai_thinking" ? `${hud.activeSlot.toUpperCase()} (AI) Thinking...` : "Waiting / Executing..."),
+              isHumanTurn && livingEnemySlots.length > 1 && React.createElement("div", { className: "flex gap-1" },
+                livingEnemySlots.map((es) => React.createElement("button", {
+                  key: es,
+                  onClick: () => setSelectedTarget(es),
+                  className: `px-2 py-0.5 rounded-full text-[11px] font-bold ${selectedTarget === es ? "bg-[#abdaff] text-[#202124]" : "bg-[#2c2e35] border border-[#363840]"}`
+                }, `${es.toUpperCase()} ${FIGHTERS[hud.fighters[es].fighterId].label}`))
+              )
+            ),
+            React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-6 gap-1.5" },
+              React.createElement("button", {
+                disabled: !isHumanTurn,
+                onClick: () => actionRef.current?.m1(hud.activeSlot, selectedTarget),
+                className: "h-10 px-3 rounded-full bg-[#abdaff] text-[#202124] text-xs font-bold flex items-center justify-between"
+              }, React.createElement("span", null, `Melee x${(activeSnap.combo % 4) + 1}`), React.createElement("span", null, "+22")),
+              activeSnap.loadout.map((skillIdx, loadoutSlot) => {
+                const sk = activeCfg.skills[skillIdx] ?? activeCfg.skills[0];
+                const cd = activeSnap.cooldowns[loadoutSlot] ?? 0;
+                const cost = activeSnap.jackpotActive ? 0 : sk.ceCost;
+                return React.createElement("button", {
+                  key: sk.id,
+                  disabled: !isHumanTurn || cd > 0 || activeSnap.cursedEnergy < cost,
+                  onClick: () => actionRef.current?.skill(hud.activeSlot, loadoutSlot, selectedTarget),
+                  className: "h-10 px-3 rounded-full bg-[#272930]/95 border border-[#363840] text-xs font-semibold flex items-center justify-between"
+                }, React.createElement("span", { className: "truncate" }, sk.name), React.createElement("span", { className: "text-[11px] text-[#adafb8] ml-1" }, cd > 0 ? `${cd}T` : cost));
+              }),
+              React.createElement("button", {
+                disabled: !isHumanTurn,
+                onClick: () => actionRef.current?.guard(hud.activeSlot),
+                className: "h-10 px-3 rounded-full bg-[#272930]/95 border border-[#363840] text-xs font-semibold flex items-center justify-between"
+              }, React.createElement("span", null, "Guard"), React.createElement("span", { className: "text-[11px] text-[#adafb8]" }, `+${activeCfg.id === "toji" ? 35 : 30}`)),
+              React.createElement("button", {
+                disabled: !isHumanTurn || (!activeSnap.jackpotActive && activeSnap.cursedEnergy < activeCfg.ultimate.ceCost),
+                onClick: () => actionRef.current?.awaken(hud.activeSlot, selectedTarget),
+                className: `h-10 px-3 rounded-full text-xs font-bold flex items-center justify-between ${activeSnap.jackpotActive || activeSnap.cursedEnergy >= activeCfg.ultimate.ceCost ? "bg-[#abdaff] text-[#202124]" : "bg-[#272930]/95 border border-[#363840]"}`
+              }, React.createElement("span", { className: "truncate" }, activeCfg.ultimate.name), React.createElement("span", { className: "text-[11px] ml-1" }, activeSnap.jackpotActive ? "READY" : `${activeSnap.cursedEnergy}%`))
+            )
+          )
+        ),
+
+        matchStarted && React.createElement("div", { className: `grid ${battleFormat === "1v1" ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"} gap-2 px-3 py-2 bg-[#1e2025] shrink-0` },
+          activeSlots.map((slot) => {
+            const fs = hud.fighters[slot]; const fc = FIGHTERS[fs.fighterId];
+            const isTurn = hud.activeSlot === slot && hud.phase !== "match_over";
+            return React.createElement("div", {
+              key: slot,
+              className: `rounded-lg border p-2 flex flex-col gap-1 ${isTurn ? "border-[#abdaff] bg-[#abdaff]/5" : "border-[#363840] bg-[#272930]/50"} ${fs.hp <= 0 ? "opacity-45" : ""}`
+            },
+              React.createElement("div", { className: "flex items-center justify-between text-xs font-bold" },
+                React.createElement("span", { className: "truncate" }, `${slot.toUpperCase()} · ${fc.label} (${fs.controller === "human" ? "P" : "AI"})`),
+                React.createElement("span", { className: `px-2 py-0.2 rounded-full text-[10px] ${fs.team === "blue" ? "bg-[#abdaff] text-[#202124]" : "bg-rose-500 text-white"}` }, `${fs.hp}% HP`)
+              ),
+              React.createElement("div", { className: "h-1.5 w-full rounded-full bg-[#363840] overflow-hidden" },
+                React.createElement("div", { className: "h-full bg-[#abdaff] transition-all duration-150", style: { width: `${fs.hp}%` } })
+              ),
+              React.createElement("div", { className: "flex justify-between text-[10px] text-[#adafb8]" },
+                React.createElement("span", null, `${fc.resourceLabel}: ${fs.jackpotActive ? "∞" : `${fs.cursedEnergy}%`}`),
+                React.createElement("span", null, `BF: ${Math.min(95, 5 + fs.dodgeStreak * 10)}%`)
+              )
+            );
+          })
+        )
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(ArenaWidget));
+  </script>
+</body>
+</html>
+
 
