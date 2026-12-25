@@ -1,4 +1,4 @@
-import * as THREE from "https://esm.sh";
+import * as THREE from 'three';
 
 export function buildFighterRig(scene, config, team) {
   const root = new THREE.Group();
