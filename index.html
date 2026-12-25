@@ -4,23 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Jujutsu Arena 3D</title>
-    <script>
-    const addLink = (h) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = h; document.head.appendChild(l); };
-    const addScript = (s) => { const sc = document.createElement('script'); sc.src = s; document.head.appendChild(sc); };
-    addLink('https://' + 'googleapis.com' + '/css2?family=Google+Sans:wght@400;500;700&display=swap');
-    addLink('https://' + 'googleapis.com' + '/icon?family=Material+Icons');
-    addScript('https://' + 'tailwindcss.com');
-    addScript('https://' + 'unpkg.com' + '/peerjs@1.5.4/dist/peerjs.min.js');
-    const im = document.createElement('script');
-    im.type = 'importmap';
-    im.textContent = JSON.stringify({
-      imports: {
-        "react": "https://" + "esm.sh" + "/react@18.3.1",
-        "react-dom/client": "https://" + "esm.sh" + "/react-dom@18.3.1/client",
-        "three": "https://" + "esm.sh" + "/three@0.161.0"
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.jsS"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.3.1",
+        "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+        "three": "https://esm.sh/three@0.161.0"
       }
-    });
-    document.head.appendChild(im);
+    }
   </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
