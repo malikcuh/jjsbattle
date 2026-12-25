@@ -14,6 +14,7 @@
         "react": "https://esm.sh/react@18.3.1",
         "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
         "three": "https://esm.sh/three@0.161.0"
+        "peerjs": "https://esm.sh/peerjs@1.5.4"
       }
     }
   </script>
@@ -41,6 +42,7 @@
     import React, { useState, useRef, useEffect, useCallback } from 'react';
     import ReactDOM from 'react-dom/client';
     import * as THREE from 'three';
+    import { Peer } from 'peerjs';
     import { FIGHTERS, ALL_FIGHTER_IDS, STATUS_META } from './fighters.js';
     import {
       buildFighterRig, applyFighterTheme, buildRikaModel, buildDivineDogModel,
@@ -167,13 +169,13 @@
       }, []);
 
       const hostOnlineRoom = useCallback(() => {
-        if (!window.Peer) { setNetStatus("PeerJS blocked in browser"); return; }
+        if (!Peer) { setNetStatus("PeerJS blocked in browser"); return; }
         peerRef.current?.destroy();
         const code = Math.random().toString(36).substring(2, 6).toUpperCase();
         setRoomCode(code); setOnlineRole("host"); setBattleFormat("1v1");
         setSlotConfigs((prev) => ({ ...prev, p1: { ...prev.p1, controller: "human" }, p2: { ...prev.p2, controller: "human" } }));
         setNetStatus(`Creating Room ${code}...`);
-        const peer = new window.Peer(`jjs-arena-${code}`);
+        const peer = new Peer(`jjs-arena-${code}`);
         peerRef.current = peer;
         peer.on("open", () => setNetStatus(`Room ${code} Open · Share code with P2`));
         peer.on("connection", (conn) => wireConnection(conn, "host"));
@@ -182,12 +184,12 @@
 
       const joinOnlineRoom = useCallback(() => {
         const clean = joinCodeInput.trim().toUpperCase();
-        if (!clean || !window.Peer) return;
+        if (!clean || !Peer) return;
         peerRef.current?.destroy();
         setRoomCode(clean); setOnlineRole("guest"); setBattleFormat("1v1");
         setSlotConfigs((prev) => ({ ...prev, p1: { ...prev.p1, controller: "human" }, p2: { ...prev.p2, controller: "human" } }));
         setNetStatus(`Connecting to ${clean}...`);
-        const peer = new window.Peer();
+        const peer = new Peer();
         peerRef.current = peer;
         peer.on("open", () => wireConnection(peer.connect(`jjs-arena-${clean}`), "guest"));
         peer.on("error", (err) => setNetStatus(`Join Error: ${err.type}`));
