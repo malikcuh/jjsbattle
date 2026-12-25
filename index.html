@@ -8,30 +8,30 @@
 <title>JJS Turn-Based 3D</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #07090f; color: #fff; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0c14; color: #fff; }
+  #canvas-container { position: fixed; inset: 0; z-index: 1; }
 
   #setup-screen {
-    position: fixed; inset: 0; z-index: 20; background: rgba(7, 9, 15, 0.96);
-    display: flex; flex-direction: column; padding: 14px; overflow-y: auto;
+    position: fixed; inset: 0; z-index: 20; background: rgba(10, 12, 20, 0.94);
+    display: flex; flex-direction: column; padding: 12px; overflow-y: auto;
   }
-  .title { font-size: 1.3rem; font-weight: 900; text-align: center; color: #a855f7; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .title { font-size: 1.25rem; font-weight: 900; text-align: center; color: #c084fc; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
   .row { display: flex; gap: 8px; margin-bottom: 10px; justify-content: center; }
   button.pill {
-    background: #1e2235; border: 1px solid #374151; color: #e5e7eb; padding: 8px 14px;
-    border-radius: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer;
+    background: #1e2235; border: 1px solid #374151; color: #e5e7eb; padding: 7px 14px;
+    border-radius: 10px; font-weight: 800; font-size: 0.82rem; cursor: pointer;
   }
   button.pill.active { background: #7c3aed; border-color: #c084fc; color: #fff; }
   .slots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .slot-card { background: #141824; border: 1px solid #2d334d; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-  .slot-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: 800; }
+  .slot-card { background: #141824; border: 1px solid #2d334d; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .slot-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; font-weight: 800; }
   .team-1 { color: #38bdf8; }
   .team-2 { color: #f87171; }
+  .lbl { font-size: 0.62rem; color: #9ca3af; font-weight: 800; text-transform: uppercase; margin-top: 2px; }
   select {
     width: 100%; background: #0d1018; color: #fff; border: 1px solid #3f4766;
-    padding: 6px; border-radius: 8px; font-size: 0.82rem; font-weight: 700;
+    padding: 5px; border-radius: 7px; font-size: 0.76rem; font-weight: 700;
   }
-  .move-preview { font-size: 0.66rem; color: #9ca3af; line-height: 1.35; background: #0c0f17; padding: 5px 6px; border-radius: 6px; }
   #start-btn {
     margin-top: auto; width: 100%; padding: 14px; border: none; border-radius: 12px;
     background: linear-gradient(135deg, #7c3aed, #ec4899); color: #fff;
@@ -41,8 +41,8 @@
   #battle-hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; flex-direction: column; justify-content: space-between; padding: 10px; }
   .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; pointer-events: auto; }
   .status-panel { display: flex; flex-direction: column; gap: 6px; width: 37%; max-width: 195px; }
-  .fighter-hud { background: rgba(13, 16, 26, 0.88); border: 1px solid #2e344e; border-radius: 8px; padding: 6px 8px; }
-  .fighter-hud.active-turn { border-color: #facc15; box-shadow: 0 0 10px rgba(250, 204, 21, 0.45); }
+  .fighter-hud { background: rgba(13, 16, 26, 0.86); border: 1px solid #2e344e; border-radius: 8px; padding: 6px 8px; }
+  .fighter-hud.active-turn { border-color: #facc15; box-shadow: 0 0 12px rgba(250, 204, 21, 0.45); }
   .fh-top { display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 800; margin-bottom: 3px; }
   .bar-bg { width: 100%; height: 6px; background: #1f2438; border-radius: 4px; overflow: hidden; margin-bottom: 3px; }
   .hp-fill { height: 100%; background: #22c55e; transition: width 0.25s; }
@@ -102,7 +102,7 @@
 </head>
 <body>
 
-<canvas id="gl-canvas"></canvas>
+<div id="canvas-container"></div>
 
 <div id="setup-screen">
   <div class="title">JJS Turn-Based 3D</div>
@@ -151,105 +151,70 @@
 </div>
 
 <script>
-const ROSTER = {
-  gojo: {
-    name: "Gojo", color: [0.22, 0.74, 0.97], hair: [0.95, 0.97, 1.0],
-    moves: [
-      { name: "Rapid Punches", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Basic Combo" },
-      { name: "Lapse Blue", cost: 30, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "blue", desc: "30 CE | Pull & Stun" },
-      { name: "Reversal Red", cost: 40, gain: 0, dmg: 40, dodgeable: true, vfx: "red", desc: "40 CE | Repel Blast" },
-      { name: "Hollow Purple", cost: 100, gain: 0, dmg: 78, dodgeable: true, ult: true, vfx: "purple", desc: "100 CE | Awakening Ult" }
-    ]
-  },
-  sukuna: {
-    name: "Yuji / Sukuna", color: [0.93, 0.26, 0.26], hair: [0.99, 0.64, 0.68],
-    moves: [
-      { name: "Cursed Strikes", cost: 0, gain: 25, dmg: 18, dodgeable: false, vfx: "melee", desc: "+25 CE | Heavy Hits" },
-      { name: "Dismantle", cost: 30, gain: 0, dmg: 30, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 CE | Inflicts Bleed" },
-      { name: "Divergent Fist", cost: 35, gain: 0, dmg: 38, dodgeable: true, vfx: "red", desc: "35 CE | Delayed Impact" },
-      { name: "Malevolent Shrine", cost: 100, gain: 0, dmg: 80, dodgeable: true, status: "bleed", ult: true, vfx: "shrine", desc: "100 CE | Domain Ult" }
-    ]
-  },
-  megumi: {
-    name: "Megumi", color: [0.38, 0.40, 0.94], hair: [0.12, 0.11, 0.28],
-    moves: [
-      { name: "Shadow Strike", cost: 0, gain: 25, dmg: 15, dodgeable: false, vfx: "melee", desc: "+25 CE | Weapon Combo" },
-      { name: "Divine Dog: Totality", cost: 30, gain: 0, dmg: 34, dodgeable: true, status: "bleed", vfx: "dog", desc: "30 CE | Shikigami Claw" },
-      { name: "Nue Lightning", cost: 35, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "nue", desc: "35 CE | Shock & Stun" },
-      { name: "Chimera Shadow Garden", cost: 100, gain: 0, dmg: 74, dodgeable: true, status: "stun", ult: true, vfx: "toad", desc: "100 CE | Domain Swarm" }
-    ]
-  },
-  hakari: {
-    name: "Hakari", color: [0.13, 0.77, 0.36], hair: [0.99, 0.88, 0.27],
-    moves: [
-      { name: "Rough Energy", cost: 0, gain: 30, dmg: 17, dodgeable: false, vfx: "melee", desc: "+30 CE | Serrated Hit" },
-      { name: "Shutter Doors", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "doors", desc: "25 CE | Trap & Stun" },
-      { name: "Reserve Balls", cost: 30, gain: 0, dmg: 33, dodgeable: true, vfx: "green", desc: "30 CE | Pachinko Shot" },
-      { name: "Idle Death Gamble", cost: 100, gain: 100, dmg: 55, dodgeable: false, status: "jackpot", ult: true, vfx: "jackpot", desc: "100 CE | Jackpot Heal+CE" }
-    ]
-  },
-  toji: {
-    name: "Toji", color: [0.58, 0.63, 0.72], hair: [0.08, 0.10, 0.16],
-    moves: [
-      { name: "Playful Cloud", cost: 0, gain: 30, dmg: 21, dodgeable: false, vfx: "melee", desc: "+30 Stamina | Brutal Hit" },
-      { name: "Chain of 1000 Miles", cost: 30, gain: 0, dmg: 35, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 Stamina | Long Slash" },
-      { name: "Inverted Spear", cost: 40, gain: 0, dmg: 44, dodgeable: true, vfx: "spear", desc: "40 Stamina | Nullify Hit" },
-      { name: "Heavenly Blitz", cost: 100, gain: 0, dmg: 82, dodgeable: true, ult: true, vfx: "slash", desc: "100 Stamina | Speed Ult" }
-    ]
-  },
-  yuta: {
-    name: "Yuta", color: [0.95, 0.44, 0.71], hair: [0.12, 0.16, 0.23],
-    moves: [
-      { name: "Katana Slash", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "slash", desc: "+25 CE | Cursed Blade" },
-      { name: "Rika Manifestation", cost: 35, gain: 0, dmg: 38, dodgeable: true, status: "stun", vfx: "rika", desc: "35 CE | Rika Slam" },
-      { name: "Cursed Speech: Stop", cost: 30, gain: 0, dmg: 26, dodgeable: true, status: "stun", vfx: "purple", desc: "30 CE | Guaranteed Stun" },
-      { name: "Pure Love Beam", cost: 100, gain: 0, dmg: 84, dodgeable: true, ult: true, vfx: "rika", desc: "100 CE | Rika Blast Ult" }
-    ]
-  },
-  mahito: {
-    name: "Mahito", color: [0.54, 0.36, 0.96], hair: [0.79, 0.83, 0.88],
-    moves: [
-      { name: "Soul Whip", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Morph Strike" },
-      { name: "Body Repel", cost: 35, gain: 0, dmg: 36, dodgeable: true, vfx: "purple", desc: "35 CE | Transfigured Wave" },
-      { name: "Soul Multiplicity", cost: 30, gain: 0, dmg: 30, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 CE | Soul Damage" },
-      { name: "Self-Embodiment", cost: 100, gain: 0, dmg: 76, dodgeable: true, status: "stun", ult: true, vfx: "shrine", desc: "100 CE | Domain Ult" }
-    ]
-  },
-  choso: {
-    name: "Choso", color: [0.72, 0.11, 0.11], hair: [0.10, 0.10, 0.12],
-    moves: [
-      { name: "Crimson Edge", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Blood Dagger" },
-      { name: "Supernova", cost: 30, gain: 0, dmg: 33, dodgeable: true, status: "bleed", vfx: "red", desc: "30 CE | Blood Orbs" },
-      { name: "Piercing Blood", cost: 40, gain: 0, dmg: 45, dodgeable: true, status: "bleed", vfx: "beam", desc: "40 CE | High-Speed Beam" },
-      { name: "Wing King", cost: 100, gain: 0, dmg: 76, dodgeable: true, status: "bleed", ult: true, vfx: "red", desc: "100 CE | Blood Surge Ult" }
-    ]
-  },
-  todo: {
-    name: "Todo", color: [0.96, 0.62, 0.04], hair: [0.15, 0.15, 0.17],
-    moves: [
-      { name: "530,000 IQ Combo", cost: 0, gain: 28, dmg: 18, dodgeable: false, vfx: "melee", desc: "+28 CE | Heavy Kick" },
-      { name: "Boogie Woogie", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "blue", desc: "25 CE | Swap Disorient" },
-      { name: "Brute Lariat", cost: 35, gain: 0, dmg: 39, dodgeable: true, vfx: "melee", desc: "35 CE | Clothesline" },
-      { name: "Vibraslap Climax", cost: 100, gain: 0, dmg: 75, dodgeable: true, status: "stun", ult: true, vfx: "purple", desc: "100 CE | Rapid Swap Ult" }
-    ]
-  },
-  kashimo: {
-    name: "Kashimo", color: [0.02, 0.71, 0.83], hair: [0.40, 0.91, 0.97],
-    moves: [
-      { name: "Nyoi Staff", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Static Combo" },
-      { name: "Lightning Discharge", cost: 35, gain: 0, dmg: 42, dodgeable: true, status: "stun", vfx: "nue", desc: "35 CE | Sure-Hit Bolt" },
-      { name: "Electric Surge", cost: 30, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "blue", desc: "30 CE | Shockwave" },
-      { name: "Mythical Beast Amber", cost: 100, gain: 0, dmg: 85, dodgeable: true, ult: true, vfx: "nue", desc: "100 CE | Overdrive Ult" }
-    ]
-  }
+const CHARACTERS = {
+  gojo: { name: "Gojo", suit: 0x1e293b, hair: 0xf8fafc, eye: 0x090d16, defaults: ["rapid_punches", "lapse_blue", "reversal_red", "hollow_purple"] },
+  sukuna: { name: "Yuji / Sukuna", suit: 0x991b1b, hair: 0xfda4af, eye: 0x111827, defaults: ["cursed_strikes", "dismantle", "divergent_fist", "malevolent_shrine"] },
+  megumi: { name: "Megumi", suit: 0x1e1b4b, hair: 0x0f172a, eye: 0x1e293b, defaults: ["shadow_strike", "divine_dog", "nue_lightning", "chimera_garden"] },
+  hakari: { name: "Hakari", suit: 0x14532d, hair: 0xfde047, eye: 0x111827, defaults: ["rough_energy", "shutter_doors", "reserve_balls", "idle_death_gamble"] },
+  toji: { name: "Toji", suit: 0x334155, hair: 0x090d16, eye: 0x111827, defaults: ["playful_cloud", "chain_miles", "inverted_spear", "heavenly_blitz"] },
+  yuta: { name: "Yuta", suit: 0xf8fafc, hair: 0x1e293b, eye: 0x111827, defaults: ["katana_slash", "rika_slam", "cursed_speech", "pure_love_beam"] },
+  mahito: { name: "Mahito", suit: 0x3b0764, hair: 0xcbd5e1, eye: 0x111827, defaults: ["soul_whip", "body_repel", "soul_multiplicity", "self_embodiment"] },
+  choso: { name: "Choso", suit: 0x450a0a, hair: 0x18181b, eye: 0x111827, defaults: ["crimson_edge", "supernova", "piercing_blood", "wing_king"] },
+  todo: { name: "Todo", suit: 0x78350f, hair: 0x27272a, eye: 0x111827, defaults: ["iq_combo", "boogie_woogie", "brute_lariat", "vibraslap_climax"] },
+  kashimo: { name: "Kashimo", suit: 0x164e63, hair: 0x67e8f9, eye: 0x111827, defaults: ["nyoi_staff", "lightning_discharge", "electric_surge", "mythical_amber"] }
+};
+
+const MOVE_POOL = {
+  rapid_punches: { name: "Rapid Punches", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Basic Combo" },
+  cursed_strikes: { name: "Cursed Strikes", cost: 0, gain: 25, dmg: 18, dodgeable: false, vfx: "melee", desc: "+25 CE | Heavy Hits" },
+  shadow_strike: { name: "Shadow Strike", cost: 0, gain: 25, dmg: 15, dodgeable: false, vfx: "melee", desc: "+25 CE | Blade Hit" },
+  rough_energy: { name: "Rough Energy", cost: 0, gain: 30, dmg: 17, dodgeable: false, vfx: "melee", desc: "+30 CE | Serrated Hit" },
+  playful_cloud: { name: "Playful Cloud", cost: 0, gain: 30, dmg: 21, dodgeable: false, vfx: "melee", desc: "+30 CE | Brutal Strike" },
+  katana_slash: { name: "Katana Slash", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "slash", desc: "+25 CE | Cursed Sword" },
+  soul_whip: { name: "Soul Whip", cost: 0, gain: 25, dmg: 16, dodgeable: false, vfx: "melee", desc: "+25 CE | Morph Hit" },
+  crimson_edge: { name: "Crimson Edge", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Blood Dagger" },
+  iq_combo: { name: "530,000 IQ Combo", cost: 0, gain: 28, dmg: 18, dodgeable: false, vfx: "melee", desc: "+28 CE | Heavy Kick" },
+  nyoi_staff: { name: "Nyoi Staff", cost: 0, gain: 25, dmg: 17, dodgeable: false, vfx: "melee", desc: "+25 CE | Static Hit" },
+
+  lapse_blue: { name: "Lapse Blue", cost: 30, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "blue", desc: "30 CE | Pull & Stun" },
+  reversal_red: { name: "Reversal Red", cost: 40, gain: 0, dmg: 40, dodgeable: true, vfx: "red", desc: "40 CE | Repel Blast" },
+  dismantle: { name: "Dismantle", cost: 30, gain: 0, dmg: 30, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 CE | Inflicts Bleed" },
+  divergent_fist: { name: "Divergent Fist", cost: 35, gain: 0, dmg: 38, dodgeable: true, vfx: "red", desc: "35 CE | Delayed Hit" },
+  divine_dog: { name: "Divine Dog: Totality", cost: 30, gain: 0, dmg: 34, dodgeable: true, status: "bleed", vfx: "dog", desc: "30 CE | Shikigami Claw" },
+  nue_lightning: { name: "Nue Lightning", cost: 35, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "nue", desc: "35 CE | Shock & Stun" },
+  shutter_doors: { name: "Shutter Doors", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "doors", desc: "25 CE | Trap & Stun" },
+  reserve_balls: { name: "Reserve Balls", cost: 30, gain: 0, dmg: 33, dodgeable: true, vfx: "green", desc: "30 CE | Pachinko Shot" },
+  chain_miles: { name: "Chain of 1000 Miles", cost: 30, gain: 0, dmg: 35, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 CE | Long Slash" },
+  inverted_spear: { name: "Inverted Spear", cost: 40, gain: 0, dmg: 44, dodgeable: true, vfx: "spear", desc: "40 CE | Nullify Hit" },
+  rika_slam: { name: "Rika Manifestation", cost: 35, gain: 0, dmg: 38, dodgeable: true, status: "stun", vfx: "rika", desc: "35 CE | Rika Slam" },
+  cursed_speech: { name: "Cursed Speech: Stop", cost: 30, gain: 0, dmg: 26, dodgeable: true, status: "stun", vfx: "purple", desc: "30 CE | Stun Command" },
+  body_repel: { name: "Body Repel", cost: 35, gain: 0, dmg: 36, dodgeable: true, vfx: "purple", desc: "35 CE | Soul Wave" },
+  soul_multiplicity: { name: "Soul Multiplicity", cost: 30, gain: 0, dmg: 30, dodgeable: true, status: "bleed", vfx: "slash", desc: "30 CE | Soul Bleed" },
+  supernova: { name: "Supernova", cost: 30, gain: 0, dmg: 33, dodgeable: true, status: "bleed", vfx: "red", desc: "30 CE | Blood Orbs" },
+  piercing_blood: { name: "Piercing Blood", cost: 40, gain: 0, dmg: 45, dodgeable: true, status: "bleed", vfx: "beam", desc: "40 CE | Blood Beam" },
+  boogie_woogie: { name: "Boogie Woogie", cost: 25, gain: 0, dmg: 28, dodgeable: true, status: "stun", vfx: "blue", desc: "25 CE | Swap Stun" },
+  brute_lariat: { name: "Brute Lariat", cost: 35, gain: 0, dmg: 39, dodgeable: true, vfx: "melee", desc: "35 CE | Clothesline" },
+  lightning_discharge: { name: "Lightning Discharge", cost: 35, gain: 0, dmg: 42, dodgeable: true, status: "stun", vfx: "nue", desc: "35 CE | Sure-Hit Bolt" },
+  electric_surge: { name: "Electric Surge", cost: 30, gain: 0, dmg: 32, dodgeable: true, status: "stun", vfx: "blue", desc: "30 CE | Shockwave" },
+
+  hollow_purple: { name: "Hollow Purple", cost: 100, gain: 0, dmg: 78, dodgeable: true, ult: true, vfx: "purple", desc: "100 CE | Awakening Ult" },
+  malevolent_shrine: { name: "Malevolent Shrine", cost: 100, gain: 0, dmg: 80, dodgeable: true, status: "bleed", ult: true, vfx: "shrine", desc: "100 CE | Domain Ult" },
+  chimera_garden: { name: "Chimera Shadow Garden", cost: 100, gain: 0, dmg: 74, dodgeable: true, status: "stun", ult: true, vfx: "toad", desc: "100 CE | Domain Swarm" },
+  idle_death_gamble: { name: "Idle Death Gamble", cost: 100, gain: 100, dmg: 55, dodgeable: false, status: "jackpot", ult: true, vfx: "jackpot", desc: "100 CE | Jackpot Heal+CE" },
+  heavenly_blitz: { name: "Heavenly Blitz", cost: 100, gain: 0, dmg: 82, dodgeable: true, ult: true, vfx: "slash", desc: "100 CE | Speed Ult" },
+  pure_love_beam: { name: "Pure Love Beam", cost: 100, gain: 0, dmg: 84, dodgeable: true, ult: true, vfx: "rika", desc: "100 CE | Rika Blast Ult" },
+  self_embodiment: { name: "Self-Embodiment", cost: 100, gain: 0, dmg: 76, dodgeable: true, status: "stun", ult: true, vfx: "shrine", desc: "100 CE | Domain Ult" },
+  wing_king: { name: "Wing King", cost: 100, gain: 0, dmg: 76, dodgeable: true, status: "bleed", ult: true, vfx: "red", desc: "100 CE | Blood Surge Ult" },
+  vibraslap_climax: { name: "Vibraslap Climax", cost: 100, gain: 0, dmg: 75, dodgeable: true, status: "stun", ult: true, vfx: "purple", desc: "100 CE | Rapid Swap Ult" },
+  mythical_amber: { name: "Mythical Beast Amber", cost: 100, gain: 0, dmg: 85, dodgeable: true, ult: true, vfx: "nue", desc: "100 CE | Overdrive Ult" }
 };
 
 let gameMode = '1v1';
 let slotConfigs = [
-  { team: 1, type: 'human', char: 'gojo' },
-  { team: 2, type: 'ai', char: 'sukuna' },
-  { team: 1, type: 'ai', char: 'megumi' },
-  { team: 2, type: 'ai', char: 'toji' }
+  { team: 1, type: 'human', char: 'gojo', moves: [...CHARACTERS.gojo.defaults] },
+  { team: 2, type: 'ai', char: 'sukuna', moves: [...CHARACTERS.sukuna.defaults] },
+  { team: 1, type: 'ai', char: 'megumi', moves: [...CHARACTERS.megumi.defaults] },
+  { team: 2, type: 'ai', char: 'toji', moves: [...CHARACTERS.toji.defaults] }
 ];
 
 let fighters = [];
@@ -257,7 +222,6 @@ let turnOrder = [];
 let currentTurnIdx = 0;
 let selectedTargetIdx = 0;
 let battleActive = false;
-let activeVFX = null;
 
 let qteActive = false;
 let qtePos = 0;
@@ -265,211 +229,124 @@ let qteDir = 1;
 let qteAnimId = null;
 let pendingAttack = null;
 
-// ================= PURE NATIVE WEBGL 3D ENGINE =================
-const glCanvas = document.getElementById('gl-canvas');
-const gl = glCanvas.getContext('webgl');
+let scene, camera, renderer, vfxGroup;
 
-const VS_SRC = `
-  attribute vec3 aPos;
-  attribute vec3 aNorm;
-  uniform mat4 uProj;
-  uniform mat4 uView;
-  uniform mat4 uModel;
-  varying vec3 vNorm;
-  void main() {
-    vNorm = mat3(uModel) * aNorm;
-    gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
-  }
-`;
-
-const FS_SRC = `
-  precision mediump float;
-  varying vec3 vNorm;
-  uniform vec3 uColor;
-  void main() {
-    vec3 lightDir = normalize(vec3(0.5, 1.0, 0.7));
-    float diff = max(dot(normalize(vNorm), lightDir), 0.25);
-    gl_FragColor = vec4(uColor * diff, 1.0);
-  }
-`;
-
-function compileShader(type, src) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  return s;
+// Load Three.js dynamically so CDN path never breaks
+function loadThreeEngine() {
+  const s = document.createElement('script');
+  s.src = ['https://cloudflare.com', 'ajax', 'libs', 'three.js', 'r128', 'three.min.js'].join('/');
+  s.onload = initThree;
+  document.head.appendChild(s);
 }
 
-const prog = gl.createProgram();
-gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
-gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
-gl.linkProgram(prog);
-gl.useProgram(prog);
+function initThree() {
+  const container = document.getElementById('canvas-container');
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0e17);
+  scene.fog = new THREE.Fog(0x0b0e17, 15, 38);
 
-// Unit Cube Geometry with Normals
-const CUBE_VERTS = new Float32Array([
-  // Front
-  -0.5,-0.5, 0.5, 0,0,1,  0.5,-0.5, 0.5, 0,0,1,  0.5, 0.5, 0.5, 0,0,1,
-  -0.5,-0.5, 0.5, 0,0,1,  0.5, 0.5, 0.5, 0,0,1, -0.5, 0.5, 0.5, 0,0,1,
-  // Back
-  -0.5,-0.5,-0.5, 0,0,-1, -0.5, 0.5,-0.5, 0,0,-1,  0.5, 0.5,-0.5, 0,0,-1,
-  -0.5,-0.5,-0.5, 0,0,-1,  0.5, 0.5,-0.5, 0,0,-1,  0.5,-0.5,-0.5, 0,0,-1,
-  // Top
-  -0.5, 0.5,-0.5, 0,1,0, -0.5, 0.5, 0.5, 0,1,0,  0.5, 0.5, 0.5, 0,1,0,
-  -0.5, 0.5,-0.5, 0,1,0,  0.5, 0.5, 0.5, 0,1,0,  0.5, 0.5,-0.5, 0,1,0,
-  // Bottom
-  -0.5,-0.5,-0.5, 0,-1,0,  0.5,-0.5,-0.5, 0,-1,0,  0.5,-0.5, 0.5, 0,-1,0,
-  -0.5,-0.5,-0.5, 0,-1,0,  0.5,-0.5, 0.5, 0,-1,0, -0.5,-0.5, 0.5, 0,-1,0,
-  // Right
-   0.5,-0.5,-0.5, 1,0,0,  0.5, 0.5,-0.5, 1,0,0,  0.5, 0.5, 0.5, 1,0,0,
-   0.5,-0.5,-0.5, 1,0,0,  0.5, 0.5, 0.5, 1,0,0,  0.5,-0.5, 0.5, 1,0,0,
-  // Left
-  -0.5,-0.5,-0.5,-1,0,0, -0.5,-0.5, 0.5,-1,0,0, -0.5, 0.5, 0.5,-1,0,0,
-  -0.5,-0.5,-0.5,-1,0,0, -0.5, 0.5, 0.5,-1,0,0, -0.5, 0.5,-0.5,-1,0,0
-]);
+  camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(0, 5.8, 11.5);
+  camera.lookAt(0, 1.1, 0);
 
-const vbo = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-gl.bufferData(gl.ARRAY_BUFFER, CUBE_VERTS, gl.STATIC_DRAW);
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  container.appendChild(renderer.domElement);
 
-const aPos = gl.getAttribLocation(prog, 'aPos');
-const aNorm = gl.getAttribLocation(prog, 'aNorm');
-gl.enableVertexAttribArray(aPos);
-gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
-gl.enableVertexAttribArray(aNorm);
-gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 24, 12);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+  const dir = new THREE.DirectionalLight(0xffffff, 0.95);
+  dir.position.set(6, 14, 8);
+  dir.castShadow = true;
+  scene.add(dir);
 
-const uProj = gl.getUniformLocation(prog, 'uProj');
-const uView = gl.getUniformLocation(prog, 'uView');
-const uModel = gl.getUniformLocation(prog, 'uModel');
-const uColor = gl.getUniformLocation(prog, 'uColor');
+  // JJS Destructible-style Arena Floor & Buildings
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(14, 0.6, 10),
+    new THREE.MeshStandardMaterial({ color: 0x1e2433, roughness: 0.8 })
+  );
+  floor.position.y = -0.3;
+  floor.receiveShadow = true;
+  scene.add(floor);
 
-function mat4Perspective(fov, aspect, near, far) {
-  const f = 1.0 / Math.tan(fov / 2);
-  const nf = 1 / (near - far);
-  return new Float32Array([
-    f / aspect, 0, 0, 0,
-    0, f, 0, 0,
-    0, 0, (far + near) * nf, -1,
-    0, 0, 2 * far * near * nf, 0
-  ]);
-}
+  const grid = new THREE.GridHelper(14, 14, 0x7c3aed, 0x2a3147);
+  grid.position.y = 0.01;
+  scene.add(grid);
 
-function mat4LookAt(eye, center, up) {
-  let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
-  let len = Math.hypot(zx, zy, zz); zx /= len; zy /= len; zz /= len;
-  let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
-  len = Math.hypot(xx, xy, xz); xx /= len; xy /= len; xz /= len;
-  let yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
-  return new Float32Array([
-    xx, yx, zx, 0,
-    xy, yy, zy, 0,
-    xz, yz, zz, 0,
-    -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
-    -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
-    -(zx*eye[0]+zy*eye[1]+zz*eye[2]),
-    1
-  ]);
-}
-
-function drawBox(tx, ty, tz, sx, sy, sz, rgb) {
-  const m = new Float32Array([
-    sx, 0, 0, 0,
-    0, sy, 0, 0,
-    0, 0, sz, 0,
-    tx, ty, tz, 1
-  ]);
-  gl.uniformMatrix4fv(uModel, false, m);
-  gl.uniform3fv(uColor, rgb);
-  gl.drawArrays(gl.TRIANGLES, 0, 36);
-}
-
-function resizeGL() {
-  glCanvas.width = window.innerWidth * Math.min(window.devicePixelRatio || 1, 2);
-  glCanvas.height = window.innerHeight * Math.min(window.devicePixelRatio || 1, 2);
-  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
-}
-window.addEventListener('resize', resizeGL);
-resizeGL();
-
-function render3DScene() {
-  gl.enable(gl.DEPTH_TEST);
-  gl.clearColor(0.05, 0.06, 0.10, 1.0);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-  const proj = mat4Perspective(Math.PI / 4, glCanvas.width / glCanvas.height, 0.1, 100);
-  const view = mat4LookAt([0, 5.2, 10.2], [0, 1.0, 0], [0, 1, 0]);
-  gl.uniformMatrix4fv(uProj, false, proj);
-  gl.uniformMatrix4fv(uView, false, view);
-
-  // 3D Arena Floor & Border
-  drawBox(0, -0.25, 0, 11.5, 0.5, 7.5, [0.11, 0.14, 0.22]);
-  drawBox(0, -0.22, -3.85, 11.8, 0.6, 0.25, [0.48, 0.22, 0.92]);
-  drawBox(0, -0.22, 3.85, 11.8, 0.6, 0.25, [0.48, 0.22, 0.92]);
-
-  const t = Date.now() * 0.004;
-  fighters.forEach((f, idx) => {
-    if (f.hp <= 0) return;
-    const bob = Math.sin(t + idx) * 0.07;
-    const info = ROSTER[f.charKey];
-    const teamCol = f.team === 1 ? [0.22, 0.74, 0.97] : [0.93, 0.26, 0.26];
-
-    // Base Pedestal Ring
-    drawBox(f.x, 0.03, f.z, 1.25, 0.06, 1.25, teamCol);
-    // Legs
-    drawBox(f.x - 0.2, 0.4 + bob, f.z, 0.28, 0.75, 0.32, [0.1, 0.12, 0.18]);
-    drawBox(f.x + 0.2, 0.4 + bob, f.z, 0.28, 0.75, 0.32, [0.1, 0.12, 0.18]);
-    // Torso
-    drawBox(f.x, 1.15 + bob, f.z, 0.85, 0.85, 0.45, info.color);
-    // Arms
-    drawBox(f.x - 0.58, 1.15 + bob, f.z, 0.24, 0.78, 0.28, info.color);
-    drawBox(f.x + 0.58, 1.15 + bob, f.z, 0.24, 0.78, 0.28, info.color);
-    // Head & Hair
-    drawBox(f.x, 1.88 + bob, f.z, 0.58, 0.58, 0.58, [0.98, 0.86, 0.68]);
-    drawBox(f.x, 2.18 + bob, f.z, 0.64, 0.22, 0.64, info.hair);
-
-    // Target Indicator Cube above selected enemy
-    if (f.id === selectedTargetIdx && battleActive) {
-      drawBox(f.x, 2.75 + bob * 1.5, f.z, 0.32, 0.32, 0.32, [0.98, 0.80, 0.08]);
-    }
+  // Background city/dojo pillars for depth
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x141824 });
+  [[-5.5, -4], [5.5, -4], [-5.5, 4], [5.5, 4]].forEach(([px, pz]) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.5, 1.1), pillarMat);
+    p.position.set(px, 2.25, pz);
+    scene.add(p);
   });
 
-  // 3D Custom Models for Summons & Techniques
-  if (activeVFX) {
-    const vx = activeVFX.x;
-    const vz = activeVFX.z;
-    if (activeVFX.type === 'rika') {
-      // 3D Rika Apparition
-      drawBox(vx, 1.8, vz - 0.6, 1.6, 2.6, 1.2, [0.15, 0.12, 0.35]);
-      drawBox(vx, 3.3, vz - 0.5, 1.1, 1.0, 1.0, [0.95, 0.96, 1.0]);
-      drawBox(vx, 3.3, vz + 0.05, 0.35, 0.35, 0.15, [0.96, 0.24, 0.36]);
-    } else if (activeVFX.type === 'dog' || activeVFX.type === 'nue' || activeVFX.type === 'toad') {
-      // 3D Ten Shadows Shikigami
-      const col = activeVFX.type === 'nue' ? [0.98, 0.8, 0.08] : (activeVFX.type === 'toad' ? [0.06, 0.72, 0.5] : [0.12, 0.14, 0.2]);
-      drawBox(vx, 1.8, vz, 1.2, 0.8, 1.6, col);
-      drawBox(vx - 1.3, 2.1, vz, 1.4, 0.15, 0.8, col);
-      drawBox(vx + 1.3, 2.1, vz, 1.4, 0.15, 0.8, col);
-    } else if (activeVFX.type === 'shrine' || activeVFX.type === 'doors') {
-      const col = activeVFX.type === 'shrine' ? [0.65, 0.1, 0.1] : [0.1, 0.65, 0.28];
-      drawBox(vx - 0.9, 1.5, vz, 0.35, 3.0, 0.35, col);
-      drawBox(vx + 0.9, 1.5, vz, 0.35, 3.0, 0.35, col);
-      drawBox(vx, 3.1, vz, 2.4, 0.35, 0.6, col);
-    } else {
-      const colMap = {
-        blue: [0.22, 0.74, 0.97], red: [0.93, 0.26, 0.26], purple: [0.66, 0.33, 0.96],
-        green: [0.13, 0.77, 0.36], jackpot: [0.98, 0.80, 0.08], slash: [0.96, 0.24, 0.36],
-        beam: [0.86, 0.15, 0.15], spear: [0.88, 0.91, 0.94], melee: [1.0, 1.0, 1.0]
-      };
-      const sz = activeVFX.type === 'purple' ? 1.5 : 0.9;
-      drawBox(vx, 1.4, vz, sz, sz, sz, colMap[activeVFX.type] || [1, 1, 1]);
-    }
-  }
+  vfxGroup = new THREE.Group();
+  scene.add(vfxGroup);
 
-  requestAnimationFrame(render3DScene);
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  animateThree();
 }
-requestAnimationFrame(render3DScene);
 
-// ================= GAMEPLAY & SETUP LOGIC =================
+function animateThree() {
+  requestAnimationFrame(animateThree);
+  if (!renderer || !scene || !camera) return;
+  const t = Date.now() * 0.004;
+  fighters.forEach((f, i) => {
+    if (f.mesh && f.hp > 0) {
+      f.mesh.position.y = Math.sin(t + i) * 0.07;
+    }
+  });
+  renderer.render(scene, camera);
+}
+
+function createBlockyFighterMesh(charKey, team) {
+  const info = CHARACTERS[charKey];
+  const group = new THREE.Group();
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+  const suitMat = new THREE.MeshStandardMaterial({ color: info.suit });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: info.hair });
+
+  // Roblox / JJS R6 Blocky Rig
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), pantsMat);
+  legL.position.set(-0.2, 0.425, 0);
+  const legR = legL.clone();
+  legR.position.set(0.2, 0.425, 0);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.9, 0.44), suitMat);
+  torso.position.set(0, 1.3, 0);
+
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.85, 0.32), suitMat);
+  armL.position.set(-0.6, 1.3, 0);
+  const armR = armL.clone();
+  armR.position.set(0.6, 1.3, 0);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), skinMat);
+  head.position.set(0, 2.08, 0);
+
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.24, 0.66), hairMat);
+  hair.position.set(0, 2.42, 0);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.6, 0.78, 24),
+    new THREE.MeshBasicMaterial({ color: team === 1 ? 0x38bdf8 : 0xef4444, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.02;
+
+  group.add(legL, legR, torso, armL, armR, head, hair, ring);
+  group.rotation.y = team === 1 ? Math.PI / 2 : -Math.PI / 2;
+  return group;
+}
+
 function setMode(m) {
   gameMode = m;
   document.getElementById('mode-1v1').classList.toggle('active', m === '1v1');
@@ -477,22 +354,38 @@ function setMode(m) {
   renderSetupSlots();
 }
 
+function onCharSelect(i, newChar) {
+  slotConfigs[i].char = newChar;
+  slotConfigs[i].moves = [...CHARACTERS[newChar].defaults];
+  renderSetupSlots();
+}
+
 function renderSetupSlots() {
   const count = gameMode === '1v1' ? 2 : 4;
   const container = document.getElementById('slots-container');
   container.innerHTML = '';
+  const allMoveKeys = Object.keys(MOVE_POOL);
+
   for (let i = 0; i < count; i++) {
     const s = slotConfigs[i];
-    const charOpts = Object.keys(ROSTER).map(k => `<option value="${k}" ${s.char === k ? 'selected' : ''}>${ROSTER[k].name}</option>`).join('');
-    const moveList = ROSTER[s.char].moves.map((m, idx) => `${idx + 1}. ${m.name}`).join('<br>');
+    const charOpts = Object.keys(CHARACTERS).map(k => `<option value="${k}" ${s.char === k ? 'selected' : ''}>${CHARACTERS[k].name}</option>`).join('');
+
+    let movePickers = '';
+    for (let mIdx = 0; mIdx < 4; mIdx++) {
+      const mOpts = allMoveKeys.map(mk => `<option value="${mk}" ${s.moves[mIdx] === mk ? 'selected' : ''}>${MOVE_POOL[mk].name}</option>`).join('');
+      movePickers += `<select onchange="slotConfigs[${i}].moves[${mIdx}] = this.value">${mOpts}</select>`;
+    }
+
     container.innerHTML += `
       <div class="slot-card">
         <div class="slot-header">
           <span class="${s.team === 1 ? 'team-1' : 'team-2'}">Team ${s.team}</span>
-          <button class="pill" style="padding:3px 8px; font-size:0.7rem;" onclick="toggleSlotType(${i})">${s.type.toUpperCase()}</button>
+          <button class="pill" style="padding:3px 8px; font-size:0.68rem;" onclick="toggleSlotType(${i})">${s.type.toUpperCase()}</button>
         </div>
-        <select onchange="slotConfigs[${i}].char = this.value; renderSetupSlots();">${charOpts}</select>
-        <div class="move-preview">${moveList}</div>
+        <div class="lbl">Character</div>
+        <select onchange="onCharSelect(${i}, this.value)">${charOpts}</select>
+        <div class="lbl">Custom 4-Move Loadout</div>
+        ${movePickers}
       </div>
     `;
   }
@@ -508,28 +401,36 @@ function startBattle() {
   document.getElementById('end-screen').style.display = 'none';
   document.getElementById('battle-hud').style.display = 'flex';
 
+  if (scene) fighters.forEach(f => { if (f.mesh) scene.remove(f.mesh); });
   fighters = [];
+
   const count = gameMode === '1v1' ? 2 : 4;
   const positions = gameMode === '1v1'
-    ? [[-2.5, 0], [2.5, 0]]
-    : [[-2.7, -1.4], [2.7, -1.4], [-2.7, 1.4], [2.7, 1.4]];
+    ? [[-3.0, 0, 0], [3.0, 0, 0]]
+    : [[-3.3, 0, -1.8], [3.3, 0, -1.8], [-3.3, 0, 1.8], [3.3, 0, 1.8]];
 
   for (let i = 0; i < count; i++) {
     const cfg = slotConfigs[i];
+    const mesh = scene ? createBlockyFighterMesh(cfg.char, cfg.team) : null;
+    if (mesh) {
+      mesh.position.set(...positions[i]);
+      scene.add(mesh);
+    }
+
     fighters.push({
       id: i,
       team: cfg.team,
       type: cfg.type,
       charKey: cfg.char,
-      name: ROSTER[cfg.char].name,
+      moves: cfg.moves.map(mk => MOVE_POOL[mk]),
+      name: CHARACTERS[cfg.char].name,
       hp: 150,
       maxHp: 150,
       ce: 30,
       maxCe: 100,
       dodgeStreak: 0,
       statuses: {},
-      x: positions[i][0],
-      z: positions[i][1]
+      mesh
     });
   }
 
@@ -559,7 +460,7 @@ function beginTurn() {
     actor.hp = Math.max(0, actor.hp - 10);
     actor.statuses.bleed--;
     logMsg(`${actor.name} took 10 Bleed damage!`);
-    if (actor.hp <= 0) { updateHUD(); setTimeout(nextTurn, 700); return; }
+    if (actor.hp <= 0) { if (actor.mesh) actor.mesh.visible = false; updateHUD(); setTimeout(nextTurn, 700); return; }
   }
   if (actor.statuses.jackpot > 0) {
     actor.hp = Math.min(actor.maxHp, actor.hp + 20);
@@ -583,7 +484,7 @@ function beginTurn() {
     document.getElementById('command-panel').style.opacity = '0.6';
     document.getElementById('moves-container').innerHTML = '<div style="grid-column:span 2; text-align:center; padding:12px;">AI Thinking...</div>';
     setTimeout(() => {
-      const usable = ROSTER[actor.charKey].moves.filter(m => m.cost <= actor.ce);
+      const usable = actor.moves.filter(m => m.cost <= actor.ce);
       const chosen = usable[Math.floor(Math.random() * usable.length)];
       const target = enemies[Math.floor(Math.random() * enemies.length)];
       initiateMove(actor, target, chosen);
@@ -606,7 +507,7 @@ function cycleTarget() {
 function renderMoveButtons(actor) {
   const container = document.getElementById('moves-container');
   container.innerHTML = '';
-  ROSTER[actor.charKey].moves.forEach((m, idx) => {
+  actor.moves.forEach((m, idx) => {
     const disabled = actor.ce < m.cost ? 'disabled' : '';
     container.innerHTML += `
       <button class="move-btn ${m.ult ? 'ult' : ''}" ${disabled} onclick="playerSelectMove(${idx})">
@@ -620,7 +521,7 @@ function renderMoveButtons(actor) {
 function playerSelectMove(moveIdx) {
   const actor = fighters[turnOrder[currentTurnIdx]];
   if (actor.type !== 'human') return;
-  const move = ROSTER[actor.charKey].moves[moveIdx];
+  const move = actor.moves[moveIdx];
   if (actor.ce < move.cost) return;
   const target = fighters[selectedTargetIdx];
   initiateMove(actor, target, move);
@@ -673,9 +574,55 @@ function resolveQTE(e) {
   executeAttack(actor, target, move, result);
 }
 
+function spawn3DVFX(type, endPos) {
+  if (!scene || !vfxGroup) return;
+  while (vfxGroup.children.length > 0) vfxGroup.remove(vfxGroup.children[0]);
+
+  if (type === 'rika') {
+    const rika = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.5, 12), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, transparent: true, opacity: 0.88 }));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    head.position.y = 1.6;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 12), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+    eye.position.set(0, 1.65, 0.6);
+    rika.add(body, head, eye);
+    rika.position.set(endPos.x, 1.4, endPos.z);
+    vfxGroup.add(rika);
+  } else if (type === 'dog' || type === 'nue' || type === 'toad') {
+    const shiki = new THREE.Group();
+    const col = type === 'nue' ? 0xfacc15 : (type === 'toad' ? 0x10b981 : 0x111827);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.75, 1.6), new THREE.MeshStandardMaterial({ color: col }));
+    const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.75), new THREE.MeshStandardMaterial({ color: col }));
+    wingL.position.set(-1.2, 0.3, 0);
+    const wingR = wingL.clone();
+    wingR.position.set(1.2, 0.3, 0);
+    shiki.add(body, wingL, wingR);
+    shiki.position.set(endPos.x, 1.6, endPos.z);
+    vfxGroup.add(shiki);
+  } else if (type === 'shrine' || type === 'doors') {
+    const group = new THREE.Group();
+    const col = type === 'shrine' ? 0x991b1b : 0x16a34a;
+    [-1.1, 1.1].forEach(ox => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.0, 0.4), new THREE.MeshStandardMaterial({ color: col }));
+      p.position.set(endPos.x + ox, 1.5, endPos.z);
+      group.add(p);
+    });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.35, 0.8), new THREE.MeshStandardMaterial({ color: col }));
+    roof.position.set(endPos.x, 3.1, endPos.z);
+    group.add(roof);
+    vfxGroup.add(group);
+  } else {
+    const colMap = { blue: 0x38bdf8, red: 0xef4444, purple: 0xa855f7, green: 0x22c55e, jackpot: 0xfacc15, slash: 0xf43f5e, beam: 0xdc2626, spear: 0xe2e8f0, melee: 0xffffff };
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(type === 'purple' ? 1.2 : 0.7, 16, 16), new THREE.MeshBasicMaterial({ color: colMap[type] || 0xffffff }));
+    orb.position.set(endPos.x, 1.3, endPos.z);
+    vfxGroup.add(orb);
+  }
+
+  setTimeout(() => { while (vfxGroup.children.length > 0) vfxGroup.remove(vfxGroup.children[0]); }, 750);
+}
+
 function executeAttack(actor, target, move, defenseResult) {
-  activeVFX = { type: move.vfx, x: target.x, z: target.z };
-  setTimeout(() => { activeVFX = null; }, 750);
+  if (target.mesh) spawn3DVFX(move.vfx, target.mesh.position);
 
   if (defenseResult === 'dodge') {
     target.dodgeStreak++;
@@ -705,6 +652,8 @@ function executeAttack(actor, target, move, defenseResult) {
   }
 
   target.hp = Math.max(0, target.hp - dmg);
+  if (target.hp <= 0 && target.mesh) target.mesh.visible = false;
+
   if (move.status) {
     if (move.status === 'jackpot') actor.statuses.jackpot = 2;
     else target.statuses[move.status] = 1;
@@ -827,9 +776,8 @@ function toggleMic() {
     }
     const actor = fighters[turnOrder[currentTurnIdx]];
     if (actor && actor.type === 'human' && battleActive && !qteActive) {
-      const moves = ROSTER[actor.charKey].moves;
-      for (let i = 0; i < moves.length; i++) {
-        const keywords = moves[i].name.toLowerCase().split(' ');
+      for (let i = 0; i < actor.moves.length; i++) {
+        const keywords = actor.moves[i].name.toLowerCase().split(' ');
         if (keywords.some(w => w.length > 3 && transcript.includes(w))) {
           playerSelectMove(i);
           break;
@@ -841,6 +789,7 @@ function toggleMic() {
   recognition.start();
 }
 
+loadThreeEngine();
 renderSetupSlots();
 </script>
 </body>
